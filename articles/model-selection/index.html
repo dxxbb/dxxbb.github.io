@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>企业 AI 平台和工作流怎么选模型 · dxy</title>
+  <meta name="description" content="一份 2026 年 10 月的轻选型随手记：榜单按业务重算只做初筛、Agent 账单看 96.6% 缓存读价和单任务耗量、拿 15–30 道真实题拍板并在网关做好三路路由，随时方便换模型。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/model-selection/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="企业 AI 平台和工作流怎么选模型">
+  <meta property="og:description" content="一份 2026 年 10 月的轻选型随手记：榜单按业务重算只做初筛、Agent 账单看 96.6% 缓存读价和单任务耗量、拿 15–30 道真实题拍板并在网关做好三路路由，随时方便换模型。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/model-selection/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/model-selection/assets/01-benchmark-reweighting.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="企业 AI 平台和工作流怎么选模型">
+  <meta name="twitter:description" content="一份 2026 年 10 月的轻选型随手记：榜单按业务重算只做初筛、Agent 账单看 96.6% 缓存读价和单任务耗量、拿 15–30 道真实题拍板并在网关做好三路路由，随时方便换模型。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/model-selection/assets/01-benchmark-reweighting.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-10-25 · 约 3 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>模型选型 · AI 平台</span>
+      </div>
+      <h1>企业 AI 平台和工作流怎么选模型</h1>
+      <p class="article-lead">模型榜单和价格一两个季度就洗一次牌。实用做法很简单：按知识工作重加权榜单并盯紧防乱编短板把候选压到 3–5 个；算成本按 96.6% 缓存读价和每元合格结果看；最后拿 15–30 道真实题在低中推理档盲测拍板，网关做三路路由，随时可切换。</p>
+    </header>
+
+    <article class="prose">
+      <p>模型榜单和 API 价格每隔一两个季度就会洗一次牌，这块没有什么宏大理论，也没必要写太重。记一份 2026 年 10 月下旬我们给企业 AI 平台做选型时的随手笔记：几个最容易看偏的指标，以及一套随时方便换模型的轻路由做法。</p>
+
+      <h2 id="section-1">榜单先按业务重算，防乱编短板别漏掉</h2>
+
+      <p><a href="https://artificialanalysis.ai/methodology/intelligence-benchmarking" target="_blank" rel="noopener">Artificial Analysis Intelligence Index V5</a> 的默认总分里，编码和科学各占 25%，企业最常用的知识工作只占 25%。按多文件交付（<a href="https://artificialanalysis.ai/evaluations/aa-briefcase" target="_blank" rel="noopener">AA-Briefcase</a>）、长文档（<a href="https://artificialanalysis.ai/evaluations/gdp-pdf" target="_blank" rel="noopener">GDP.pdf</a>）和知识准确/审慎（<a href="https://artificialanalysis.ai/evaluations/omniscience" target="_blank" rel="noopener">AA-Omniscience</a>）重加权后，候选梯队变化很大：2026 年 10 月 29 日快照里，<code>Kimi K3.1 Pro</code> 和 <code>GPT-6.1 Sol</code> 的差距直接从 8.5 分缩到 1.3 分。</p>
+
+      <p>但重算完也只够做初筛。我们最早测文档和长文时，<code>MiniMax M3.1 Flash</code> 表面排在 <code>DeepSeek V4.1 Flash</code> 前面，拉进真实流程却频频翻车。拆开十项分项才看到它的知识审慎分（100 减官方幻觉率）只有 <strong>6.3</strong>，答不上来几乎都会硬编，而 DeepSeek 是 35.9、<code>Kimi K3.1 Pro</code> 是 62.7、<code>Gemini 4 Carbon</code> 达到 88.6。再加上公开榜几乎全跑 <code>max</code> 推理档，企业高频流程通常跑 <code>low</code> 或 <code>medium</code>，高档分推不出低档表现。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-benchmark-reweighting.png" width="1200" height="675" loading="eager" alt="换上知识工作权重后，公开榜的排序与审慎短板都会显出来">
+
+        <figcaption>图 1 · 换上知识工作权重后，公开榜的排序与审慎短板都会显出来</figcaption>
+
+      </figure>
+
+      <h2 id="section-2">算账别只看输入输出标价，看缓存读价和单任务耗量</h2>
+
+      <p>多轮 Agent 每轮都在重发系统提示词和工作文件，按 <a href="https://newsletter.semianalysis.com/p/anthropic-subscriptions-offer-5x" target="_blank" rel="noopener">SemiAnalysis 2026 年 10 月 5 日的实测</a>，典型 Agent 负载里 <strong>Prompt Caching Read（提示词缓存读取）占 96.6%</strong>，新输入和输出合计不到 1%。</p>
+
+      <p>同样标价输入 <code>$0.15</code>、输出 <code>$0.60 / 1M</code> 的两款官方 API，<code>DeepSeek V4.1 Flash</code> 非高峰缓存读价 <code>$0.003 / 1M</code>，<code>MiniMax M3.1 Flash</code> 是 <code>$0.015 / 1M</code>（贵 5 倍）。跑同一份 <code>5.1B</code> 月负载，前者 <code>$48.6</code>（工作日高峰 <code>$97.2</code>），后者 <code>$107.7</code>，真实账单差出 <strong>2.2 倍</strong>。</p>
+
+      <p>个人订阅（<code>$100 / 月</code>）按同负载折算比旗舰商用 API（<code>$1,045–$2,090</code>）便宜一个量级，但个人套餐只能工程师本机交互，多人共享的企业平台仍须走合规商用 API 或企业云通道。另外弱模型遇错反复重试，单任务常多烧 <code>2–4×</code> token，最后唯一算数的是<strong>每元交付多少合格结果</strong>。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-agentic-cost-and-roi.png" width="1200" height="675" loading="lazy" alt="高缓存 Agent 负载下的真实账单与计费渠道对照">
+
+        <figcaption>图 2 · 高缓存 Agent 负载下的真实账单与计费渠道对照</figcaption>
+
+      </figure>
+
+      <h2 id="section-3">落地就四步，随时准备换模型</h2>
+
+      <p><strong>先排一票否决项。</strong> 医药、生命科学等垂直领域，部分前沿闭源模型会在正常文献摘要或仪器数据处理上频繁触发安全拒答（2026 年 9–10 月 <a href="https://github.com/openai/codex/issues/52843" target="_blank" rel="noopener">Codex</a>、<a href="https://github.com/anthropics/claude-code/issues/103049" target="_blank" rel="noopener">Claude Code</a> 与 <a href="https://blog.latch.bio/p/when-it-answers-fable-51-is-strong" target="_blank" rel="noopener">LatchBio</a> 都有大量记录），上线前必须在真实工具链里测中断率。第三方廉价 FP8 聚合渠道在同题验证通过前，也别默认和原版等价。</p>
+
+      <p><strong>拿 15–30 道真实业务题拍板。</strong> 公开榜和缓存试算只负责把候选压到 3–5 个；接着锁死实际要用的 <code>low / medium</code> 档位和正式渠道同题盲测，直接看合格率、中位 token 耗量和端到端耗时。</p>
+
+      <p><strong>在宿主机网关按密级和复杂度做三路路由。</strong> 未公开保密研发数据只走私有开源部署或签有 Zero Data Retention（零数据留存）的企业专线；公开数据的常规检索与结构化抽取默认走低缓存读价的快模型；跨文档深度综合再显式升级到高推理档旗舰模型。</p>
+
+      <p><strong>业务代码不绑死具体型号。</strong> 把模型名和推理档位收进网关适配器，过几个月上游发新版或降价，拿同一套二三十道回归题重跑半天就能放心切换。</p>
+
+      <hr>
+
+      <h3>参考数据（2026.10 快照）</h3>
+
+      <ul>
+        <li>Artificial Analysis, <a href="https://artificialanalysis.ai/methodology/intelligence-benchmarking" target="_blank" rel="noopener">Intelligence Index v5</a> / <a href="https://artificialanalysis.ai/evaluations/aa-briefcase" target="_blank" rel="noopener">AA-Briefcase</a> / <a href="https://artificialanalysis.ai/evaluations/gdp-pdf" target="_blank" rel="noopener">GDP.pdf</a> / <a href="https://artificialanalysis.ai/evaluations/omniscience" target="_blank" rel="noopener">AA-Omniscience</a></li>
+        <li>SemiAnalysis, <a href="https://newsletter.semianalysis.com/p/anthropic-subscriptions-offer-5x" target="_blank" rel="noopener">Anthropic Subscriptions Offer 5x+ More Value Than OpenAI</a></li>
+        <li>安全误杀案例：<a href="https://blog.latch.bio/p/when-it-answers-fable-51-is-strong" target="_blank" rel="noopener">LatchBio 实测</a> / <a href="https://github.com/openai/codex/issues/52843" target="_blank" rel="noopener">Codex #52843</a> / <a href="https://github.com/anthropics/claude-code/issues/103049" target="_blank" rel="noopener">Claude Code #103049</a></li>
+        <li>官方标价：<a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">OpenAI</a> / <a href="https://platform.claude.com/docs/en/about-claude/pricing" target="_blank" rel="noopener">Anthropic</a> / <a href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noopener">DeepSeek</a> / <a href="https://platform.minimax.io/docs/pricing/overview" target="_blank" rel="noopener">MiniMax</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../skill-tool-plugin-harness/">← 上一篇：Skill、Plugin、Mod 怎么分：方法、运行扩展与分发包</a>
+      <a href="../vertical-agent-clean-baseline/">下一篇：垂直 Agent 的工程边界：剥回干净基线，把智能留给上游 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>

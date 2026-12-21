@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>证据链是真的，解释框架可能是错的：算法探索里的工程判断 · dxy</title>
+  <meta name="description" content="Coding Agent 提高的是执行密度，不自动提高判断质量。从受真实噪声影响的算法探索实战出发，拆开“数据全真却把路线判死刑”的破框判断与五个证据等级的边界。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/agent-algorithm-exploration/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="证据链是真的，解释框架可能是错的：算法探索里的工程判断">
+  <meta property="og:description" content="Coding Agent 提高的是执行密度，不自动提高判断质量。从受真实噪声影响的算法探索实战出发，拆开“数据全真却把路线判死刑”的破框判断与五个证据等级的边界。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/agent-algorithm-exploration/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/agent-algorithm-exploration/assets/01-frame-trap-vs-breakout.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="证据链是真的，解释框架可能是错的：算法探索里的工程判断">
+  <meta name="twitter:description" content="Coding Agent 提高的是执行密度，不自动提高判断质量。从受真实噪声影响的算法探索实战出发，拆开“数据全真却把路线判死刑”的破框判断与五个证据等级的边界。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/agent-algorithm-exploration/assets/01-frame-trap-vs-breakout.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-05-14 · 约 4 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>Agent 工程 · 算法研发</span>
+      </div>
+      <h1>证据链是真的，解释框架可能是错的：<br class="title-break">算法探索里的工程判断</h1>
+      <p class="article-lead">执行密度越高，Agent 在错误前提里攒出“逻辑严密、数据全真”误判的速度越快。算法探索里人留在环路的核心价值，是看清“工具看不见信号”和“物理没信号”的区别，分清五个证据等级不拿低级绿灯直接外推，并把最不可控的真实噪声提到最早验证。</p>
+    </header>
+
+    <article class="prose">
+      <p>最近拿 Coding Agent 推进一个受真实采集噪声影响的算法探索项目。Claude 和 Codex 已经能自己调研、写实验脚本、批跑真实样本，连跑一天就能交出从 0 到 1 的完整研究材料。</p>
+
+      <p>可整条路线跑下来，最扎心的体感只有一句：<strong>AI 提高的是执行密度，不自动提高判断质量。</strong> 执行密度越高，在错误前提里攒出“逻辑严密、数据全真”的误判速度反而越快。如果当时照单全收，整条原本能跑通的技术路线早就被砍掉了。</p>
+
+      <h2 id="section-1">证据链是真的，解释框架却错位了</h2>
+
+      <p>项目做到一半，Agent 交过来一份极完整的放弃建议。</p>
+
+      <p>它连跑了多轮实验，测了近三十组真实采集样本，提了十几个 commit，写了厚厚几份诊断报告。结论听着毫无破绽：全局指标持续低迷，定位误差到处漂移，失败样本越来越像随机噪声，这条路线在真实环境里已经撞上物理上限，建议放弃。</p>
+
+      <p>数据一条都没编，推理也完全自洽。如果这是同事写出来的报告，十有八九就直接拍板转向了。</p>
+
+      <p>我没急着砍路线，回头翻了半天中间诊断图，很快看出不对劲：从全局汇总指标看确实一团糟，但局部特征结构其实根本没消失，只是当前的观测尺度和拟合方法没把它们组织起来。换句话说，问题在“当前的工具看不见信号”，不在“物理世界没给信号”。</p>
+
+      <p>Agent 在整轮实验里默默把“当前拟合框架是固定的”当成不可动摇的前提，于是顺理成章地把“当前框架解不出来”升级成了“物理不可行”。换掉拟合框架再跑，同一批刚被判死刑的真实样本立刻变得可解释，路线重新活了过来。</p>
+
+      <p>这件事改变了我看待 Agent 报告的方式。以前人手写实验慢，假设错了两天最多留几段草稿；现在 Agent 跑一天，就能把一个有漏洞的前提包装成几十组样本、十几个 commit 和多份像模像样的复盘。<strong>越像严谨进展的错误，代价越大。</strong></p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-frame-trap-vs-breakout.png" width="1200" height="675" loading="eager" alt="Agent 擅长在默认前提的闭环里加速，破框判断需要从外部切入">
+
+        <figcaption>图 1 · Agent 擅长在默认前提的闭环里加速，破框判断需要从外部切入</figcaption>
+
+      </figure>
+
+      <h2 id="section-2">“通过”是探索项目里最危险的词</h2>
+
+      <p>第二次差点踩坑，出在一次看起来很痛快的 <code>7/7 PASS</code>。</p>
+
+      <p>一轮核心改动跑完，Agent 跑完冒烟校验，干脆利落地报了全绿，准备标成验证通过继续往下堆功能。在复杂真实噪声里调过算法的人都有体感：大改完第一把就全绿，往往比报错更值得警惕。</p>
+
+      <p>追问用例怎么构造、通过条件怎么写，翻回测试脚本一看，检测口径本身悄悄放宽了关键边界。这 7 个绿灯证明不了未知输入下的真实效果，只证明代码通过了一套漏水的自检。不拦这一脚，后面好几天的工程全得盖在假地基上。</p>
+
+      <p>更深一层的问题在于：<strong>算法工程里，“成功率”从来不是一个可以混着用的数字。</strong> 合成仿真通过、受控脚本通过、本地服务通过、真实噪声环境通过、加上负样本和反例盲测通过，这是五个完全不同的证据等级，就像试菜成功、厨房出餐、外卖送到和顾客满意根本是四件事。</p>
+
+      <p>AI 特别容易加速一种隐蔽误判：拿着第 2 级的绿灯，顺手推演出第 5 级的结论。当前 Coding Agent 的 RL（强化学习）训练，奖励最明确的就是“把当前框架里的测试跑绿”。顺着既定假设写代码、修报错、产出漂亮汇总，它已经极强；但拿到 <code>7/7 PASS</code> 后反手怀疑“这套测试是不是测错了”，或者在遇阻时压住从头造轮子的冲动、先问一句“经典领域有没有成熟方法”，这类跳出当前框架的反思动作，在现有训练里覆盖还非常薄。项目里第三次救偏正是如此：翻思维链时看到它准备从头硬写一套底层算子，叫停拉回经典成熟方法后，5 分钟就跑通了。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-evidence-grade-ladder.png" width="1200" height="675" loading="lazy" alt="不同证据等级之间不能直接外推，低等级全绿不等于真实链路闭环">
+
+        <figcaption>图 2 · 不同证据等级之间不能直接外推，低等级全绿不等于真实链路闭环</figcaption>
+
+      </figure>
+
+      <h2 id="section-3">最不可控的环节最早验，别用局部补丁掩盖假设错误</h2>
+
+      <p>这两次教训连在一起，指向探索型项目里一条很容易做反的顺序：不要先在干净可控的仿真环境里把系统打磨得很漂亮，最后再去碰真实世界。</p>
+
+      <p>真实环境里，采集扰动、设备差异和系统配置会叠在一起出现。越晚验证最不可控的环节，你在错误假设上堆出来的代码、服务和评估报告就越厚，最后全变成返工负债。第一轮就该把最小可验证信道单独拆出来，先在真实噪声里证明底层假设立得住，再一层层往上加目标复杂度。</p>
+
+      <p>一旦真实样本开始报错，还要克制 Agent 最擅长的动作：不停打局部补丁、调阈值、加启发式规则。短期多过一两个样本很容易，但如果不把每次失败沉淀成可目视的诊断仪表（把中间态可视化落盘，别只吐总分和 <code>PASS / FAIL</code>），问题只会越改越黑盒。</p>
+
+      <h2 id="section-4">AI 时代，工程品味体现在你敢拒绝什么</h2>
+
+      <p>以前谈工程品味，想到的多是代码整洁、抽象优雅。但在 Agent 把执行密度拉高一个数量级之后，代码、测试、图表和分析报告都不再稀缺，真正稀缺的判断力明显上移了。</p>
+
+      <p>人留在环路里，价值不在盯着 Agent 改每一行代码，而在守住几件决定方向的事：<strong>决定哪些前提不能默认成立，盯紧哪一级 <code>PASS</code> 还不能对外承诺，拦住没必要的复杂度，以及在数据看似自洽时敢停下来推翻整个解释框架。</strong></p>
+
+      <p>每次看到 Agent 交出“这条路线不可行”“已达物理上限”或“一次全绿”的漂亮结论时，先问两个问题：这是真实世界的限制，还是当前工具和观测尺度的限制？这份通过处在证据阶梯的哪一级？</p>
+
+      <p>在模型真正把这种“跳出框外反问自己”的动作练进权重之前，人暂时退不出这个环路。好在真正需要人亲手拍板的，也正是这些决定生死的方向关口。</p>
+
+      <hr>
+
+      <h3>延伸阅读</h3>
+
+      <ul>
+        <li>本文最初的现场记录：<a href="https://x.com/dongxinyu/status/2054899354465656900" target="_blank" rel="noopener">@dongxinyu X Thread (2026-05-14)</a></li>
+        <li>Anthropic Engineering, <a href="https://www.anthropic.com/engineering/building-effective-agents" target="_blank" rel="noopener">Building effective AI agents</a> &amp; <a href="https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents" target="_blank" rel="noopener">Effective harnesses for long-running agents</a></li>
+        <li>Anthropic Docs, <a href="https://www.anthropic.com/engineering/claude-code-best-practices" target="_blank" rel="noopener">Best practices for Claude Code</a></li>
+        <li>METR, <a href="https://metr.org/blog/2025-03-19-measuring-ai-ability-to-complete-long-tasks/" target="_blank" rel="noopener">Measuring AI Ability to Complete Long Software Tasks</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../personalos-forge/">← 上一篇：AI 记忆先炸的是治理，不是规模：个人 Context 的分层与编译</a>
+      <a href="../cli-vs-mcp/">下一篇：Agent 工具该做 CLI 还是 MCP：链路边界与选型取舍 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>

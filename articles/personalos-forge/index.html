@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 记忆先炸的是治理，不是规模：个人 Context 的分层与编译 · dxy</title>
+  <meta name="description" content="多款 Agent 并行用久了，先失控的是记忆治理。用内容性质与加载温度切清召回层与常驻层，对比自主写入与门禁编译两条路线，把 CLAUDE.md 降成 Git 真源的薄编译产物。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/personalos-forge/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI 记忆先炸的是治理，不是规模：个人 Context 的分层与编译">
+  <meta property="og:description" content="多款 Agent 并行用久了，先失控的是记忆治理。用内容性质与加载温度切清召回层与常驻层，对比自主写入与门禁编译两条路线，把 CLAUDE.md 降成 Git 真源的薄编译产物。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/personalos-forge/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/personalos-forge/assets/01-memory-type-vs-temperature.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="AI 记忆先炸的是治理，不是规模：个人 Context 的分层与编译">
+  <meta name="twitter:description" content="多款 Agent 并行用久了，先失控的是记忆治理。用内容性质与加载温度切清召回层与常驻层，对比自主写入与门禁编译两条路线，把 CLAUDE.md 降成 Git 真源的薄编译产物。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/personalos-forge/assets/01-memory-type-vs-temperature.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-05-08 · 约 4 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>Agent 工程 · Context 管理</span>
+      </div>
+      <h1>AI 记忆先炸的是治理，不是规模：<br class="title-break">个人 Context 的分层与编译</h1>
+      <p class="article-lead">个人长期 Context 先要按内容性质（事实、经历、规则）和加载温度（冷温召回 vs 薄热常驻）两刀切开；多工具并行时，把 CLAUDE.md、AGENTS.md 和 GEMINI.md 降成只读编译产物，用人工门禁守住 Git 唯一真源，同时正视治理边际成本这个真实硬伤。</p>
+    </header>
+
+    <article class="prose">
+      <p>做个人 AI 记忆系统，最先想到的往往是“怎么让 AI 记住更多”。</p>
+
+      <p>用上 Claude Code、Codex、Gemini 和 OpenClaw 几个月后，真正先出问题的其实是<strong>治理失控</strong>。各家不仅规则文件各玩各的（<code>CLAUDE.md</code>、<code>AGENTS.md</code>、<code>GEMINI.md</code>），还都在后台跑着自己的自动记忆或自我改进机制。用久了账就乱了：某条规矩是什么时候加的、来自长期原则还是某次临时修 bug、改了会影响哪几个工具、和另一条约束有没有打架，全成了黑盒。</p>
+
+      <p>模型和运行框架很快人人都能用上同一批，日常拉开差距的是你带给 Agent 的背景、品味和工作边界。一旦把这份东西当长期资产看，就不能只靠“无限塞进一个记忆桶”。</p>
+
+      <h2 id="section-1">为什么“无限记忆”正在从卖点变成负债</h2>
+
+      <p>2026 年的记忆研究和主流产品（<a href="https://arxiv.org/abs/2309.02427" target="_blank" rel="noopener">CoALA 论文</a>、<a href="https://docs.langchain.com/oss/python/concepts/memory" target="_blank" rel="noopener">LangGraph Memory</a>、<a href="https://github.com/mem0ai/mem0" target="_blank" rel="noopener">Mem0</a>、<a href="https://github.com/letta-ai/letta" target="_blank" rel="noopener">Letta</a>、<a href="https://github.com/getzep/graphiti" target="_blank" rel="noopener">Zep Graphiti</a>）其实已经把一件事逼出了共识：只靠向量检索把历史聊天全存下来，跑三个月就会退化成自相矛盾的噪声堆，反而拉低模型表现、推高 token 账单。</p>
+
+      <p>想把个人长期 Context 管住，必须先做两刀正交切分。</p>
+
+      <p>第一刀按<strong>内容性质</strong>切：Semantic（静态事实）、Episodic（发生过的事件与项目进展）和 Procedural（以后怎么干活的行为规矩），三类东西的更新频率和出错代价完全不同，不能混在一起。一条写错的旧资料顶多查偏一次，一条写错的行为规则会污染接下来所有会话。</p>
+
+      <p>第二刀按<strong>加载温度</strong>切：海量读过的文章、会议纪要和历史对话属于冷/温数据，本质是<strong>召回问题</strong>，需要时搜得到就行，放进笔记库、<a href="https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f" target="_blank" rel="noopener">Karpathy 的 LLM Wiki</a> 或外部记忆服务完全合适；真正需要常驻在上下文窗口里的热数据，只应该留极少数持续左右 Agent 行为的硬边界、身份背景和索引指针。</p>
+
+      <p>这条边界也和我们在垂直 Agent 评测里测出来的结论一致：常驻提示词越塞越厚并不会让模型更懂事，往里硬塞几十条事无巨细的教导和专家人设，反而会让前沿模型更早收手、探索缩水。专有步骤留给按需加载的 <code>SKILL.md</code>，一次性失误回到代码和测试里修，全局常驻层必须克制到极薄。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-memory-type-vs-temperature.png" width="1200" height="675" loading="eager" alt="个人 Context 的语义类型与加载温度二维切分">
+
+        <figcaption>图 1 · 个人 Context 的语义类型与加载温度二维切分</figcaption>
+
+      </figure>
+
+      <h2 id="section-2">真正的技术分叉：自主写入 vs 门禁编译</h2>
+
+      <p>拆清分层之后，2026 年个人 AI 系统最核心的分歧不在“用不用图数据库”或“用不用向量库”，而在<strong>谁有权限改写你的长期状态</strong>。</p>
+
+      <p>一条路线是<strong>自主代理派</strong>，代表是各家内置的 Auto Dream、Mem0 自动冲突合并，以及 <a href="https://github.com/nousresearch/hermes-agent" target="_blank" rel="noopener">Nous Hermes Agent</a> 这类长期运行的自改进系统：允许 Agent 像能干的私人助理一样，自己决定把什么写进 <code>MEMORY.md</code>，甚至自己改写和创建 skill。好处是零摩擦；代价是错误会滚雪球：一次看偏上下文的总结或一条未经核实的偏好，自动写回后会悄悄污染后续几十次任务，甚至把你的个人判断一步步磨平向模型的平均模板，也就是社区开始警惕的 Memory Poisoning（记忆污染）。</p>
+
+      <p>另一条路线是<strong>编译与门禁派</strong>。Karpathy 的 LLM Wiki 已经点破了第一步：与其查询时临时做 RAG 检索，不如平时让 LLM 把原始资料增量<strong>编译</strong>成结构化的 Markdown 知识视图，同时把人工确认过的干净区和 AI 生成的草稿区分开。再往前推一步到个人操作上下文，就是把 Agent 定位成“能干但不直接授予长期写入权的协作者”：AI 负责捕获、去重、筛候选和准备 diff，<strong>但什么值得变成未来所有 Agent 的默认依据，必须过一道人工门禁</strong>。</p>
+
+      <p>两条路线没有绝对对错，看你的容错率：日常聊天助理能容忍一点脏记忆，自主写入最省心；一旦 Agent 开始真正替你改代码、发消息、做研究和架构判断，<strong>治理一定会先于检索规模出问题</strong>。</p>
+
+      <h2 id="section-3">一个关键的架构倒置：CLAUDE.md 只是编译产物</h2>
+
+      <p>把门禁思路落到多工具并行的日常里，最管用的一刀是角色降级：<strong><code>CLAUDE.md</code>、<a href="https://agents.md/" target="_blank" rel="noopener"><code>AGENTS.md</code></a> 和 <code>GEMINI.md</code> 都只是给不同运行时读的编译产物，永远不要把它们当成真源直接手改。</strong></p>
+
+      <p>只要把宿主配置文件当本体维护，多工具并行几周必然漂移，换宿主还得重抄一遍。把关系倒过来之后，整条链路变成一套极简的三层构建系统。</p>
+
+      <p>第一层是只追加的原始捕获区。对话记忆、剪藏和项目变化都留在外围，不污染主库；AI 只负责做小批筛选，把一次性 bug 退回代码，把已被覆盖的记录直接划掉，只把反复出现的长期模式提成候选。</p>
+
+      <p>第二层是由 Git 和人共同守住的唯一真源。只有过人审的少量规则和项目索引才能进入纯文本 Markdown 真源，每一次写入都是可追溯、可一键回滚的原子提交。</p>
+
+      <p>第三层是 1 对 N 的确定性编译。用无状态适配器按各宿主格式和体积预算生成 <code>CLAUDE.md</code>、<code>AGENTS.md</code> 和 <code>GEMINI.md</code>，产物顶部带上源码路径和哈希摘要，手改重编即覆盖。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-drift-web-vs-review-funnel.png" width="1200" height="675" loading="lazy" alt="从多端黑箱漂移到审核门禁与 1 对 N 编译的结构对照">
+
+        <figcaption>图 2 · 从多端黑箱漂移到审核门禁与 1 对 N 编译的结构对照</figcaption>
+
+      </figure>
+
+      <h2 id="section-4">抽成开源工具自用几个月的实话</h2>
+
+      <p>我把这套机制抽成了开源小工具 <a href="https://github.com/dxxbb/forge-core" target="_blank" rel="noopener"><code>forge-core</code></a> 并在自己日常系统里连续跑了几个月，两边感受都很真实。</p>
+
+      <p>迁移初期我拿 4 道真实任务做过盲评对照，新旧 <code>CLAUDE.md</code> 2 比 2 打平，说明这套架构拉不高单次能力上限。它真正换回来的是<strong>可控性</strong>：改了哪条规则、会影响哪几个 Agent、什么时候加进来的、起反作用时怎么一键撤回，全都在 Git 历史里一清二楚。</p>
+
+      <p>但也暴露出这条路线最现实的硬伤：<strong>治理的边际成本决定人能不能长期用下去。</strong> 在一次 10 条记忆单元的黑盒验收里，分流、防污染和状态收口全部过关，但整轮跑了 7 分钟、烧了 27 次模型调用，根因是把“判断新经历有没有被旧真源覆盖”的检索负担全甩给了 Agent。维护成本压不下来，再干净的架构也很难长期坚持。</p>
+
+      <p>说到底，个人 Context 管理没有唯一标准答案：只用一个工具、规则只有二十行，手写 <code>CLAUDE.md</code> 最快；要存几千篇资料和会议记录，老老实实用笔记库或外部记忆旁路；只有当你同时重度驱动多款 Agent、又不愿意把自己的工作边界和品味交给黑箱自动改写时，把宿主文件降成薄编译产物并守住一道人工门禁，才真正值回票价。</p>
+
+      <hr>
+
+      <h3>延伸阅读</h3>
+
+      <ul>
+        <li>dxy, <a href="https://github.com/dxxbb/forge-core" target="_blank" rel="noopener"><code>forge-core</code>: Review-gated Context Compiler</a></li>
+        <li>Andrej Karpathy, <a href="https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f" target="_blank" rel="noopener">LLM Wiki</a></li>
+        <li>AGENTS.md, <a href="https://agents.md/" target="_blank" rel="noopener">A simple, open format for guiding coding agents</a></li>
+        <li>记忆模型与产品对照：<a href="https://arxiv.org/abs/2309.02427" target="_blank" rel="noopener">CoALA Paper</a> / <a href="https://docs.langchain.com/oss/python/concepts/memory" target="_blank" rel="noopener">LangGraph Memory</a> / <a href="https://github.com/mem0ai/mem0" target="_blank" rel="noopener">Mem0</a> / <a href="https://github.com/letta-ai/letta" target="_blank" rel="noopener">Letta</a> / <a href="https://github.com/getzep/graphiti" target="_blank" rel="noopener">Zep Graphiti</a> / <a href="https://github.com/nousresearch/hermes-agent" target="_blank" rel="noopener">Nous Hermes Agent</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../../">← 返回目录</a>
+      <a href="../agent-algorithm-exploration/">下一篇：证据链是真的，解释框架可能是错的：算法探索里的工程判断 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>

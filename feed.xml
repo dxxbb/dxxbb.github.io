@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>dxy · Writing</title>
-  <subtitle>爱琢磨系统怎么长出来的。偶尔写下来。</subtitle>
+  <subtitle>AI 工程与系统架构笔记</subtitle>
   <link href="https://dxxbb.github.io/feed.xml" rel="self"/>
   <link href="https://dxxbb.github.io/"/>
   <updated>2026-12-21T00:00:00Z</updated>
@@ -21,6 +21,13 @@
     <id>https://dxxbb.github.io/articles/vertical-agent-clean-baseline/</id>
     <updated>2026-12-18T00:00:00Z</updated>
     <summary>在医药研发与科学计算场景跑完一千多份同题配对评测后的结论：给模型叠专家人设和全局规则反而让探索缩水近半，没有外部真值校验的自查与裁决也补不出智能。</summary>
+  </entry>
+  <entry>
+    <title>企业 AI 平台和工作流怎么选模型</title>
+    <link href="https://dxxbb.github.io/articles/model-selection/"/>
+    <id>https://dxxbb.github.io/articles/model-selection/</id>
+    <updated>2026-10-25T00:00:00Z</updated>
+    <summary>一份 2026 年 10 月的轻选型随手记：榜单按业务重算只做初筛、Agent 账单看 96.6% 缓存读价和单任务耗量、拿 15–30 道真实题拍板并在网关做好三路路由，随时方便换模型。</summary>
   </entry>
   <entry>
     <title>Skill、Plugin、Mod 怎么分：方法、运行扩展与分发包</title>
@@ -56,5 +63,19 @@
     <id>https://dxxbb.github.io/articles/cli-vs-mcp/</id>
     <updated>2026-08-01T00:00:00Z</updated>
     <summary>CLI 和 Local MCP 物理差别不大，真正切开分发形态的是 Remote MCP。从一个 5,000 条记录的飞书任务出发，看清上下文效率的真实分水岭，给出直接的工程选型结论。</summary>
+  </entry>
+  <entry>
+    <title>证据链是真的，解释框架可能是错的：算法探索里的工程判断</title>
+    <link href="https://dxxbb.github.io/articles/agent-algorithm-exploration/"/>
+    <id>https://dxxbb.github.io/articles/agent-algorithm-exploration/</id>
+    <updated>2026-05-14T00:00:00Z</updated>
+    <summary>Coding Agent 提高的是执行密度，不自动提高判断质量。从受真实噪声影响的算法探索实战出发，拆开“数据全真却把路线判死刑”的破框判断与五个证据等级的边界。</summary>
+  </entry>
+  <entry>
+    <title>AI 记忆先炸的是治理，不是规模：个人 Context 的分层与编译</title>
+    <link href="https://dxxbb.github.io/articles/personalos-forge/"/>
+    <id>https://dxxbb.github.io/articles/personalos-forge/</id>
+    <updated>2026-05-08T00:00:00Z</updated>
+    <summary>多款 Agent 并行用久了，先失控的是记忆治理。用内容性质与加载温度切清召回层与常驻层，对比自主写入与门禁编译两条路线，把 CLAUDE.md 降成 Git 真源的薄编译产物。</summary>
   </entry>
 </feed>
