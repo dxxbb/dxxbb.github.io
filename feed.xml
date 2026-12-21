@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>dxy · Writing</title>
+  <subtitle>爱琢磨系统怎么长出来的。偶尔写下来。</subtitle>
+  <link href="https://dxxbb.github.io/feed.xml" rel="self"/>
+  <link href="https://dxxbb.github.io/"/>
+  <updated>2026-12-21T00:00:00Z</updated>
+  <id>https://dxxbb.github.io/</id>
+  <author><name>dxy</name></author>
+  <rights>© 2026 dxy · All rights reserved</rights>
+  <entry>
+    <title>没有大厂中台兜底时，一套企业 AI 平台该怎么做架构</title>
+    <link href="https://dxxbb.github.io/articles/enterprise-ai-platform-architecture/"/>
+    <id>https://dxxbb.github.io/articles/enterprise-ai-platform-architecture/</id>
+    <updated>2026-12-21T00:00:00Z</updated>
+    <summary>一套几十人试用的内部 AI 平台要扩到 500 人，到底哪里会先崩、单机烧了怎么办、现在做简单以后会不会推倒重写？按实际并发和运维人手把三笔账算清楚。</summary>
+  </entry>
+</feed>

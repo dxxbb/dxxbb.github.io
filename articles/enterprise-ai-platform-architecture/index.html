@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>没有大厂中台兜底时，一套企业 AI 平台该怎么做架构 · dxy</title>
+  <meta name="description" content="一套几十人试用的内部 AI 平台要扩到 500 人，到底哪里会先崩、单机烧了怎么办、现在做简单以后会不会推倒重写？按实际并发和运维人手把三笔账算清楚。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/enterprise-ai-platform-architecture/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="没有大厂中台兜底时，一套企业 AI 平台该怎么做架构">
+  <meta property="og:description" content="一套几十人试用的内部 AI 平台要扩到 500 人，到底哪里会先崩、单机烧了怎么办、现在做简单以后会不会推倒重写？按实际并发和运维人手把三笔账算清楚。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/enterprise-ai-platform-architecture/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/enterprise-ai-platform-architecture/assets/01-control-vs-execution.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="没有大厂中台兜底时，一套企业 AI 平台该怎么做架构">
+  <meta name="twitter:description" content="一套几十人试用的内部 AI 平台要扩到 500 人，到底哪里会先崩、单机烧了怎么办、现在做简单以后会不会推倒重写？按实际并发和运维人手把三笔账算清楚。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/enterprise-ai-platform-architecture/assets/01-control-vs-execution.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-12-21 · 约 8 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>AI 平台 · 服务架构</span>
+      </div>
+      <h1>没有大厂中台兜底时，一套企业 AI 平台该怎么做架构</h1>
+      <p class="article-lead">把内部 AI 平台从几十人扩到 500 人，如果团队只有一两个人维护，大厂那套默认分布式组件养不起也没必要。实际测算下来，500 人组织峰值同时在线只有 20–40 人，网站本身很轻，最先撑不住的是每个人的沙箱容器。把网站留在单机（配温备一键切），容器拆成多机池并按真实操作回收，同时做好宿主机网关和外部接口隔离，就能在不背运维债的前提下为后续扩容留好口子。</p>
+    </header>
+
+    <article class="prose">
+      <p>一套原本给几十人用的内部 AI 平台，如果要扩到几百人规模，架构该怎么改？</p>
+
+      <p>按大厂做后端的常见做法，很多人第一反应会画出整套标准分布式架构：网站拆成无状态多副本，数据库迁高可用主从，加上负载均衡、Redis，容器全搬上 Kubernetes（简称 K8s）和分布式共享存储。这么改一轮，工期通常要一两个月。</p>
+
+      <p>在大厂这么做很合理。公司有专门的基础架构团队，业务研发在控制台点几下就能拿到托管数据库、缓存和容器云，平时几乎不用自己管维护；对外业务停服一分钟的损失也很大，从第一天把高可用配齐，算总账是划算的。</p>
+
+      <p>但放到几十到几百人的研发公司里，没有这套中台兜底，开发和维护可能只有一两个人。每多引入一个自建中间件，后面都要自己长期盯着；而内部工具偶尔遇到一小时停服，损失远不如常年养两三名专职运维。</p>
+
+      <p>所以动工之前，先要把三个实际问题算清楚：几百人进来到底哪里会先撑不住，保留单机坏了怎么办，以及现在做简单以后扩到几千人会不会被迫推倒重写。</p>
+
+      <hr>
+
+      <h2 id="section-1">一、500 人进场，最先撑不住的是沙箱容器</h2>
+
+      <p>做 OA、CRM 这类传统企业软件，扩容通常先给 Web 服务加副本、给数据库加缓存，因为并发压力主要集中在网页和中心数据库上。</p>
+
+      <p>企业内部 AI Agent 平台的压力分布刚好反过来。拿一个 500 人的研发组织算一笔账：每天实际打开使用的日活跃人数（DAU）按 25%–30% 估，大约 125–150 人；工作日同一时间在页面上操作或跑任务的，大约占日活的 15%–25%，只有 20–40 人。这几十个人里，同一秒正在等模型流式输出的连接通常在 5–15 路左右，每秒新发起的模型请求不到 1 次。切任务、改权限、记日志加在一起，每秒写库也就 1–5 次。</p>
+
+      <p>网站主服务只负责登录鉴权、目录权限、任务记录和请求路由。一个普通的异步单进程挂 40 条长连接，CPU 占用不到 1%；一台单机 PostgreSQL（简称 PG，几十人试点时用开启 <code>WAL</code> 预写日志模式的本地 SQLite 也够用），处理每秒个位数的写入基本没有压力。</p>
+
+      <p>真正会把单台机器吃满的，是每个员工背后的独立沙箱容器。能帮人干活的 Agent 需要读写文件、写 Python 脚本、跑命令行工具。为了做基本的安全隔离，不能让所有同事挤在同一个进程里跑代码，必须按个人和项目组分独立容器。每个活跃容器会占 0.5–1.5 GiB 内存，背后挂着几 GB 到几十 GB 工作文件，模型响应经常持续几分钟，遇到批量文档解析或 GPU 计算还会跑几十分钟。</p>
+
+      <p>如果不动容器层、只去把网站改成多副本，平台到 500 人规模依然会很快崩溃：150 个日活用户习惯开着网页标签页不关，只要前端后台心跳一直给容器保活，到了下午，上午用完早就离开的一百多个容器全堆在内存里，很快吃掉上百 GiB；几百人每人攒几 GB 历史文件，单机硬盘也很快装满。</p>
+
+      <p>因此，几百人规模真正该做的架构拆分，是把轻量的网站控制面和吃资源的沙箱容器分开，也就是「单控制面 + 水平容器池」。</p>
+
+      <p>网站主程序、权限服务和数据库继续留在 1 台主服务器上，不做多主同步，省掉分布式事务和脑裂排查。所有沙箱容器从主站剥出去，放到 2–3 台内存和硬盘大一些的普通服务器上。首次创建空间时按各台机器剩余内存和磁盘选落点，之后固定路由回原节点；容量不够再插一台普通机器进来，不用改网站代码。</p>
+
+      <p>同时要改掉空闲回收的判断口径：计时器只认用户发了新指令，或者后台还有任务在跑，网页轮询和连接保活一律不算活跃。空闲满 15 分钟就停掉容器释放内存，工作目录继续留在磁盘卷里，下次点开几秒钟重新拉起。这样 150 个日活用户的常驻容器能压回 20–40 个，活跃内存降到 30–50 GiB。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-control-vs-execution.png" width="1200" height="675" loading="eager" alt="网站控制面留在单机，沙箱容器拆成水平计算池并按真实操作回收">
+
+        <figcaption>图 1 · 网站控制面留在单机，沙箱容器拆成水平计算池并按真实操作回收</figcaption>
+
+      </figure>
+
+      <p>拆开之后，网站和容器各按各的瓶颈扩容，不用为了加几百 GB 内存去自建 K8s；某个人的脚本写出死循环把一台容器机吃满，也只影响那台机器上的用户，网站主服务和其他节点照常跑。</p>
+
+      <hr>
+
+      <h2 id="section-2">二、网站留在单机，机器烧了怎么办</h2>
+
+      <p>把网站主服务和数据库留在单机上，几乎所有人都会立刻追问同一个问题：这台主机器坏了怎么办？</p>
+
+      <p>回答这个问题，需要把两件事分开算：机器坏了最多丢多少数据（RPO，恢复点目标），和要停服多久（RTO，恢复时间目标）。这两件事的成本差得非常远。</p>
+
+      <p>单机实际会遇到的故障大概分四种。程序崩溃或单个容器 OOM（内存溢出），宿主机 <code>systemd</code> 十几秒就能自动拉起，单个容器挂了只影响自己，下次打开按原磁盘卷几秒重建；发版改坏代码，发布脚本核对健康接口不通过会自动回退，几分钟恢复；系统盘做 RAID（磁盘阵列），坏一块盘机器照常跑；只有整机主板坏了或电源全断时，单机确实扛不住，这台机器上的服务会立刻中断。</p>
+
+      <p>不过停服不等于丢数据。每小时把核心数据库同步到另一台机器，每晚把全量库和员工容器卷增量推到网络存储，加上每月自动跑一次恢复演练（没演练过的备份靠不住），花很小的代价就能把数据库丢失窗口控制在 1 小时内、工作目录控制在 1 天内。单机方案做不到的，是整机彻底报废时的自动秒切，拿空机按手册人工拉起来大概要停服 1–2 小时。</p>
+
+      <p>如果想把这 1–2 小时继续压缩，不同方案的投入差别很大：</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-standby-cost-cliff.png" width="1200" height="675" loading="lazy" alt="四档容灾方案对比：停服时间越短，工程与运维成本涨得越快">
+
+        <figcaption>图 2 · 四档容灾方案对比：停服时间越短，工程与运维成本涨得越快</figcaption>
+
+      </figure>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>容灾档位</th>
+              <th>整机故障表现</th>
+              <th>一次性改造</th>
+              <th>持续运维代价</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. 冷备恢复</strong><br><code>Backup &amp; Restore</code></td>
+              <td>停服 <strong>1–2 小时</strong>；库丢 ≤1h，卷丢 ≤1 天</td>
+              <td>定时异机备份 + 每月恢复演练 + 告警</td>
+              <td>无新增（&lt;0.5 人兼管）</td>
+            </tr>
+            <tr>
+              <td><strong>2. 温备一键切</strong><br><code>Warm Standby</code></td>
+              <td>停服 <strong>10–15 分钟</strong>；PG 流复制库丢秒级</td>
+              <td><strong>不改业务代码</strong>；预装 1 台备机 + 一键切 DNS（<strong>3–5 天</strong>）</td>
+              <td>多 1 台普通机；无自动脑裂风险</td>
+            </tr>
+            <tr>
+              <td><strong>3. 控制面热备</strong><br><code>Control Plane HA</code></td>
+              <td>总台 <strong>&lt;1 分钟自动切</strong>；坏容器机仅影响该机用户</td>
+              <td>迁高可用 PG + 清内存锁 + 负载均衡 + 共享上传（<strong>3–5 周</strong>）</td>
+              <td>盯主从延迟、防脑裂（+0.5 人精力）</td>
+            </tr>
+            <tr>
+              <td><strong>4. 全栈热备</strong><br><code>Full-Stack HA</code></td>
+              <td>任意节点断电 <strong>10–60 秒自动漂移</strong></td>
+              <td>容器盘迁分布式共享存储（如 Ceph / K8s 存储卷）+ K8s（<strong>3–6 月</strong>）</td>
+              <td>需配 <strong>2–3 名专职 SRE</strong>，存储成本翻倍</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>在「单控制面 + 容器池」结构下，温备的投入产出比最高。主站整机坏掉后，备机十几分钟拉起来，就能直接连回原本健康的几台容器机。如果控制面已经用单机 PostgreSQL，顺手挂一条异步流复制，坚持人工一键切主，既不会出自动切换带来的脑裂问题，又能把数据库丢失窗口压到秒级。</p>
+
+      <p>再往上，从“控制面热备”走到“全栈热备”，工程量和运维人力会突然涨将近十倍，原因直接咬回前面说的容器盘。控制面的关系表小而且规整，搬进高可用 PostgreSQL 几周就能做成无状态热切；容器池里装着几百个人实时读写的几百 GB 小文件，只要存在本机固态盘里，机器一断电别的节点就读不到。想让容器跨机自动恢复，必须引入分布式共享存储（比如 K8s 的 PVC 持久化存储卷）和容器编排，存储、网络和排障复杂度直接上去一大截。而且就算上了全栈热备，容器里跑了一半的 Python 脚本也没法把内存现场挪到另一台机器上，中断后的续跑还是要靠持久化的任务日志和断点恢复。</p>
+
+      <p>对二三十个同时在线的研发同事来说，花五到十倍代价从温备升到全栈热备，平时打开页面和跑任务几乎感觉不到速度差别，买到的主要是把一年未必碰上一次的整机硬件故障，从十几分钟人工切换压到一分钟内自动切换。所以一两个人的小团队自己运维，停在温备一键切最划算；如果集团 IT 出于审计或 SLA（服务等级协议）要求必须消除所有单点，合理的做法是由集团基础架构团队提供托管的高可用数据库、负载均衡和容器云存储，业务团队只做适配，没必要让两三个业务工程师自己养重型基础设施。</p>
+
+      <hr>
+
+      <h2 id="section-3">三、现在做简单，以后扩到几千人会不会推倒重写</h2>
+
+      <p>用单控制面加水平容器池起步，很多人会担心另一个问题：以后人更多了，或者要并进大公司的 IT 体系，现在图省事会不会变成技术债，到时候全部重写？</p>
+
+      <p>其实中间件以后都可以换，真正后期返工代价高、从 20 人试用就该做清楚的，主要是两处结构边界。</p>
+
+      <p>第一处是把沙箱和真实密钥彻底隔开，所有模型和内部工具调用统一走宿主机网关。普通内部软件跑的是工程师评审过的代码，AI 沙箱里跑的是模型读完外部网页和附件后现场写的代码，存在提示词注入风险。大模型主 API Key、数据库密码和内部工具密钥，都不能放进容器环境变量。容器里只拿一个短时效、权限受限的会话票据，所有对外和内部调用都经过宿主机网关，由网关按当前登录人重新鉴权后再转发。</p>
+
+      <p>统一经过这层网关后，三件企业上线绕不开的管理工作也能一并解决：按数据密级分流（保密项目只走本地开源模型，公开资料才走外部接口）；按个人和部门限制 TPM（每分钟 Token 消耗量）和月预算（按 QPS 限流在 AI 场景不管用，打声招呼花 10 个 Token，带几篇长附件的分析能花几万 Token，不设预算很容易把月账单拉爆、顺手打满上游限流）；以及客户端断开时同步取消上游请求：用户等得不耐烦点停止或关掉网页，如果服务端没把取消信号传给上游，模型会在后台把剩下的上万 Token 继续生成完，账单照样计费。</p>
+
+      <p>第二处是外部依赖走适配器、快慢任务异步分开。随着团队变大或对接集团系统，SSO（单点登录）、文件存储（从本地 NAS 换到对象存储或企业文档库）和模型渠道迟早会换。只要业务代码只认抽象接口，具体对接收在薄适配器里，以后迁进集团托管环境时，权限模型和核心业务流不用大改。同时，秒级在线问答和动辄几十分钟的批量文档解析、GPU 计算不要挤在同一条同步连接里。小团队没必要为此装 Kafka 或 RabbitMQ，在现有的 PostgreSQL 里建一张任务表，提交返回任务号、后台异步跑完写回状态，个位数并发下够稳，排查问题也直接。</p>
+
+      <p>把不同规模、架构方案和运维投入合在一起，演进路径大致分四档：</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/03-scale-tiers.png" width="1200" height="675" loading="lazy" alt="企业 AI 平台按规模演进的四档方案与共用基础">
+
+        <figcaption>图 3 · 企业 AI 平台按规模演进的四档方案与共用基础</figcaption>
+
+      </figure>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>架构档位</th>
+              <th>真实并发规模</th>
+              <th>适配方案</th>
+              <th>工程与运维投入</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>档 A：单节点模块化单体</strong></td>
+              <td>几十人试点；在线 5–15 人</td>
+              <td>1–2 台主机 + 模块解耦 + 异机备份</td>
+              <td>现有机器；<strong>&lt;0.5 人兼管</strong></td>
+            </tr>
+            <tr>
+              <td><strong>档 B：单控制面 + 水平容器池</strong></td>
+              <td><strong>几百人（如 500 人）；在线 20–40 人</strong></td>
+              <td><strong>单控制面加温备 + 2–3 台容器池 + 空闲回收 + SSO 与配额</strong></td>
+              <td><strong>轻改 2–4 周；0.5–1 人维护</strong></td>
+            </tr>
+            <tr>
+              <td><strong>档 C：企业高可用云原生</strong></td>
+              <td>数千人集团；在线 200+，或硬性零单点要求</td>
+              <td>无状态多副本控制面 + 托管 PG 主从 + 集团 K8s 与存储</td>
+              <td><strong>并轨 3–6 月；2–3 名专职运维</strong></td>
+            </tr>
+            <tr>
+              <td><strong>档 D：超大规模多活</strong></td>
+              <td>万人并发、万级 QPS</td>
+              <td>微服务拆分 + 专用容器云中台 + 跨机房多活</td>
+              <td>消费级大厂专属（内部研发用不到）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>选哪一档，主要取决于并发规模、谁来负责运维，以及停服一小时实际损失多少。在没有中台的小团队里，先用单控制面加水平容器池满足几百人的实际使用，把宿主机安全网关和外部接口做干净；等公司真的有了托管 PaaS（平台即服务）能力，或者停服代价超过了运维成本，再顺着留好的接口往上迁。</p>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../../">← 返回目录</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>
