@@ -23,6 +23,13 @@
     <summary>在医药研发与科学计算场景跑完一千多份同题配对评测后的结论：给模型叠专家人设和全局规则反而让探索缩水近半，没有外部真值校验的自查与裁决也补不出智能。</summary>
   </entry>
   <entry>
+    <title>Skill、Plugin、Mod 怎么分：方法、运行扩展与分发包</title>
+    <link href="https://dxxbb.github.io/articles/skill-tool-plugin-harness/"/>
+    <id>https://dxxbb.github.io/articles/skill-tool-plugin-harness/</id>
+    <updated>2026-10-14T00:00:00Z</updated>
+    <summary>把 Claude Code、Codex、DSH 和 Pi 里的 Skill、Plugin、Mod、Hook、Extension 与 Bundle 拆成方法、运行接入和分发包三层，讲清往宿主里做具体应用该怎么分层。</summary>
+  </entry>
+  <entry>
     <title>Agent 访问网站的各种方式：接口、控制器与运行环境</title>
     <link href="https://dxxbb.github.io/articles/agent-web-access-surfaces/"/>
     <id>https://dxxbb.github.io/articles/agent-web-access-surfaces/</id>

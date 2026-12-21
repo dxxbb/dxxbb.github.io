@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skill、Plugin、Mod 怎么分：方法、运行扩展与分发包 · dxy</title>
+  <meta name="description" content="把 Claude Code、Codex、DSH 和 Pi 里的 Skill、Plugin、Mod、Hook、Extension 与 Bundle 拆成方法、运行接入和分发包三层，讲清往宿主里做具体应用该怎么分层。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/skill-tool-plugin-harness/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Skill、Plugin、Mod 怎么分：方法、运行扩展与分发包">
+  <meta property="og:description" content="把 Claude Code、Codex、DSH 和 Pi 里的 Skill、Plugin、Mod、Hook、Extension 与 Bundle 拆成方法、运行接入和分发包三层，讲清往宿主里做具体应用该怎么分层。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/skill-tool-plugin-harness/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/skill-tool-plugin-harness/assets/01-three-roles-inside-harness.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="Skill、Plugin、Mod 怎么分：方法、运行扩展与分发包">
+  <meta name="twitter:description" content="把 Claude Code、Codex、DSH 和 Pi 里的 Skill、Plugin、Mod、Hook、Extension 与 Bundle 拆成方法、运行接入和分发包三层，讲清往宿主里做具体应用该怎么分层。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/skill-tool-plugin-harness/assets/01-three-roles-inside-harness.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-10-14 · 约 5 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>Agent 工程 · 架构拆解</span>
+      </div>
+      <h1>Skill、Plugin、Mod 怎么分：<br class="title-break">方法、运行扩展与分发包</h1>
+      <p class="article-lead">Skill 可以带很复杂的程序，用“含不含代码”区分不了它和插件；不同宿主嘴里的 Plugin 也混着“分发盒子”和“运行接入点”两层含义。先把 Harness 放回宿主背景，拆清工作方法、运行接入与分发单位三件事，再对照 DSH、Claude Code、Codex 和 Pi 的具体接口；真动手做应用时，先定触发、界面、程序需求和代码位置，把业务核心留在宿主胶水之外。</p>
+    </header>
+
+    <article class="prose">
+      <p>在 Claude Code、Codex、DSH 和 Pi 这几个工具之间来回切换，准备把一段团队业务能力打包复用时，很快会被一堆长得差不多的词绊住：Skill、Plugin、Mod、Hook、Extension、Bundle、Package、Harness。看哪家的文档都觉得顺理成章，凑到一起就全打架了。</p>
+
+      <p>乱的根源其实就两件事。第一，Skill 提出得比较早，很容易被顺手理解成“纯提示词说明书”，但按规范它本来就可以带可执行程序和配套资源。第二，各家都在用 Plugin 这个词，有的拿它指打包分发的盒子，有的拿它指往内核里挂运行代码的扩展模块。</p>
+
+      <p>先把 <strong>Harness</strong> 放回背景里。DSH、Claude Code、Codex、Pi 这些都是运行宿主，负责组织执行循环、上下文、工具调用、事件和界面，本身和 Skill、Plugin 不在同一层。进到宿主内部，真正需要拆清的只有三个独立角色：<strong>工作方法与资源（Skill）、运行代码的接入方式，以及打包分发的单位</strong>。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-three-roles-inside-harness.png" width="1200" height="675" loading="eager" alt="Agent 宿主内的三层扩展角色：方法、运行接入与分发包">
+
+        <figcaption>图 1 · Agent 宿主内的三层扩展角色：方法、运行接入与分发包</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h2 id="section-1">一、Skill 可以带复杂代码，但这不等于它是运行扩展</h2>
+
+      <p>按 <a href="https://agentskills.io/specification" target="_blank" rel="noopener">Agent Skills 规范</a>，一个标准的 Skill 目录由四部分组成：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Skill 的组成</th>
+              <th>提供什么</th>
+              <th>何时使用</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>名称与描述</strong></td>
+              <td>说明这项技能做什么、何时适用</td>
+              <td>供宿主和模型发现、选择</td>
+            </tr>
+            <tr>
+              <td><strong>SKILL.md 正文</strong></td>
+              <td>工作方法、步骤、判断依据</td>
+              <td>激活技能时按需加载</td>
+            </tr>
+            <tr>
+              <td><strong>scripts/（可选）</strong></td>
+              <td>可执行程序</td>
+              <td>按需经宿主已有工具执行</td>
+            </tr>
+            <tr>
+              <td><strong>references/、assets/（可选）</strong></td>
+              <td>资料、模板与其他资源</td>
+              <td>按需读取或使用</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>所以用“带不带代码”去区分 Skill 和插件，这条线其实画错了。一个 Skill 目录里完全可以塞进几百行 Python 或 Node 脚本，把复杂计算和数据整理全包进去。</p>
+
+      <p>真正把 Skill 和运行扩展划开的，是<strong>控制权在谁手里</strong>。</p>
+
+      <p>Skill 里的脚本处于被动位置：模型读完 <code>SKILL.md</code> 后，决定调用宿主已有的 shell 或文件工具，才把脚本跑起来。哪怕代码写得再复杂，它也不会因为放进了 <code>scripts/</code> 就自动拿到宿主的生命周期事件、权限拦截或界面渲染权。运行扩展刚好相反，是由宿主在注册好的节点发生时（比如工具调用前、提交消息时、界面重绘时）主动把控制权交给你的代码。</p>
+
+      <p>顺带提一个跨宿主时容易踩的细节：不同宿主会在 <code>SKILL.md</code> 的 frontmatter 里加私有字段，例如 <a href="https://code.claude.com/docs/en/skills" target="_blank" rel="noopener">Claude Code Skills</a> 支持 <code>context: fork</code> 和技能内声明 hooks。这些字段属于宿主自带的扩展语义，搬到别的 Harness 时不会自动生效，通用的只有核心目录结构和正文约定。</p>
+
+      <hr>
+
+      <h2 id="section-2">二、“Plugin”混着两层意思：打包的盒子和跑代码的接口</h2>
+
+      <p>看各家扩展文档时，只要强迫自己把 Plugin 拆成两个问题，糊涂账一下就能理清：<strong>能力怎么打包安装？运行代码怎么接入宿主？</strong></p>
+
+      <p>把四个常见宿主放在同一张表里对照，就能看出同一个词在不同地方指的完全是不同层面：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>宿主</th>
+              <th>安装与分发单位</th>
+              <th>运行代码的接入方式</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>DSH</strong></td>
+              <td><strong>Bundle</strong>：组合配置与插件代码</td>
+              <td><strong>Cordis Plugin</strong>：挂载服务，注册工具与事件，参与可逆的插件生命周期</td>
+            </tr>
+            <tr>
+              <td><strong>Claude Code</strong></td>
+              <td><strong>Plugin</strong>：统一分发 Skills、MCP、Hooks 与 Mods</td>
+              <td>配置文件里的 <strong>Hooks</strong> 触发命令或请求；<strong>Mod</strong> 在进程内注册 JS/TS 事件与界面处理器</td>
+            </tr>
+            <tr>
+              <td><strong>Codex</strong></td>
+              <td><strong>Plugin</strong>：组合 Skills、MCP 工具与可选 Hooks</td>
+              <td>工具在各自执行端运行；<strong>Hooks</strong> 由宿主在指定生命周期事件触发命令</td>
+            </tr>
+            <tr>
+              <td><strong>Pi</strong></td>
+              <td><strong>Package</strong>：组合 Skills、扩展、模板与主题</td>
+              <td><strong>Extension</strong>：通过 <code>ExtensionAPI</code> 在进程内注册工具、命令、事件与终端组件</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>把表横着看一遍，这几个名词的关系就彻底落位了。</p>
+
+      <p><strong>Plugin、Bundle、Package</strong> 都是快递盒，负责把 Skill、工具连接和运行扩展打包一起装进宿主。盒子里可以只装一个 Skill，也可以什么都装。</p>
+
+      <p><strong>Hook</strong> 是事件触发机制，负责在宿主生命周期的特定时刻把外部命令、HTTP 请求或回调函数拉起来。其中 Codex 插件里的生命周期 Hooks 目前限手动或本地安装的桌面插件，带 Hooks 的插件不能提交到公共目录，需要用户本地审阅并信任。</p>
+
+      <p><strong>Mod、Cordis Plugin、Extension</strong> 则是宿主给“进程内运行扩展”起的不同名字。以 <a href="https://code.claude.com/docs/en/plugins/mods/overview" target="_blank" rel="noopener">Claude Code Mods</a> 为例，它的处理器是直接跑在 Claude Code 进程里的 JS/TS 函数，除了观察和拦截事件，还能接管或绘制宿主界面面板；这和通过 settings 配置文件跑外部 shell 命令的普通 Hooks 能力边界完全不同。</p>
+
+      <p>判断一个扩展到底有多大权限，永远看它注册了什么运行接口，别光看外面的包名叫什么。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-four-hosts-packaging-vs-runtime.png" width="1200" height="675" loading="lazy" alt="四个宿主的打包分发单位与运行代码接入对照">
+
+        <figcaption>图 2 · 四个宿主的打包分发单位与运行代码接入对照</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h2 id="section-3">三、往宿主里做一个具体应用，先定四件事</h2>
+
+      <p>概念分清之后，真正动手往宿主里接入一个业务应用时，别一上来就纠结该写 Skill、Hook 还是 Mod。按顺序把下面四件事定下来，该用哪一层自然就出来了：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>要决定什么</th>
+              <th>实现选择</th>
+              <th>代码或资源放哪里</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>主动与按需触发</strong></td>
+              <td>用 Skill 写清适用条件与步骤，或注册命令入口</td>
+              <td><code>SKILL.md</code>；未必需要新写程序</td>
+            </tr>
+            <tr>
+              <td><strong>宿主事件触发</strong></td>
+              <td>按需注册 Hook，普通应用不必强求 Hook</td>
+              <td>事件命令脚本或宿主扩展处理器</td>
+            </tr>
+            <tr>
+              <td><strong>点击界面按钮</strong></td>
+              <td>前端直接调业务接口，不必绕道模型或生命周期 Hook</td>
+              <td>应用前端与独立业务执行端</td>
+            </tr>
+            <tr>
+              <td><strong>应用自有界面</strong></td>
+              <td>用 React 等常规网页技术，宿主支持时放进沙箱 iframe 走 <code>postMessage</code></td>
+              <td>随应用分发或独立托管的静态网页</td>
+            </tr>
+            <tr>
+              <td><strong>界面嵌入宿主</strong></td>
+              <td>接宿主提供的容器和通信桥；宿主没自带就补一层薄接入扩展</td>
+              <td>宿主接入代码放扩展里，应用网页独立维护</td>
+            </tr>
+            <tr>
+              <td><strong>程序与代码位置</strong></td>
+              <td>已有工具够用直接复用；要沉淀稳定逻辑再补脚本、CLI 或后端服务</td>
+              <td>轻脚本放 <code>scripts/</code>；核心共享逻辑放独立 CLI 或服务</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>再把这四件事落回到具体宿主，能看到各家在触发方式、尤其是应用 GUI 接入上的真实差异：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>宿主</th>
+              <th>主动与按需触发</th>
+              <th>事件触发（可选）</th>
+              <th>应用 GUI 接入方式与边界</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>DSH</strong></td>
+              <td>Skill、注册命令或工具入口</td>
+              <td>Cordis 插件注册事件处理器</td>
+              <td>客户端插件注册组件与渲染器，可在此之上自建沙箱 iframe 容器来嵌独立应用网页</td>
+            </tr>
+            <tr>
+              <td><strong>Claude Code</strong></td>
+              <td>Skill、命令或工具入口</td>
+              <td>配置 Hooks 或 Mod 处理器</td>
+              <td>Mod 可在支持的终端与 Desktop Code 载体中绘制面板、定制部分界面；无界面调用和部分 IDE 面板不渲染</td>
+            </tr>
+            <tr>
+              <td><strong>Codex</strong></td>
+              <td>Skill、工具入口</td>
+              <td>生命周期 Hooks（限本地或手动安装桌面插件）</td>
+              <td>自建完整客户端可接 App Server 的会话与事件流；ChatGPT 侧走 MCP Apps 的沙箱 iframe 与 <code>postMessage</code>，不能默认所有 Codex 载体等价</td>
+            </tr>
+            <tr>
+              <td><strong>Pi</strong></td>
+              <td>Skill、Extension 注册命令或工具</td>
+              <td>Extension 注册生命周期处理器</td>
+              <td>Extension 注册终端组件（<code>ctx.ui</code>）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>有两条工程边界在落地时特别实用。</p>
+
+      <p>第一条，<strong>必须强执行的权限和数据一致性规则，一定放在独立的业务执行端（CLI 或后端服务），不能只写在 Skill 说明里</strong>。提示词只能影响当前这次模型判断，拦不住绕开说明的调用，也保证不了事务一致性。</p>
+
+      <p>第二条，<strong>把业务主体和宿主胶水分开</strong>。一个应用里，最容易跨宿主带走的是通用的 <code>SKILL.md</code> 正文、独立的业务 CLI、后端服务和独立构建的前端网页；真正绑死在某一家宿主上的，只有注册事件回调和对接宿主界面容器的那一层薄扩展。只要核心逻辑留在外面、宿主扩展只做最薄的接入壳，哪怕过半年团队要从一家 Harness 迁到另一家，真正要重写的代码也就只剩那一层壳。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/03-app-four-decisions-and-layering.png" width="1200" height="675" loading="lazy" alt="往宿主里做一个应用的四个设计决策与代码分层">
+
+        <figcaption>图 3 · 往宿主里做一个应用的四个设计决策与代码分层</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h3>延伸阅读</h3>
+
+      <ul>
+        <li>Agent Skills, <a href="https://agentskills.io/specification" target="_blank" rel="noopener">Agent Skills Specification</a></li>
+        <li>DeepSeek Harness (DSH), <a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md" target="_blank" rel="noopener">Architecture</a> &amp; <a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill/README.md" target="_blank" rel="noopener">Skill Registry</a></li>
+        <li>Anthropic Claude Code, <a href="https://code.claude.com/docs/en/plugins" target="_blank" rel="noopener">Plugins Overview</a>, <a href="https://code.claude.com/docs/en/plugins/mods/overview" target="_blank" rel="noopener">Mods Overview</a> &amp; <a href="https://code.claude.com/docs/en/skills" target="_blank" rel="noopener">Skills</a></li>
+        <li>OpenAI Codex &amp; Plugins, <a href="https://developers.openai.com/plugins/concepts/plugins" target="_blank" rel="noopener">Plugin Concepts</a>, <a href="https://developers.openai.com/plugins/build/plugins" target="_blank" rel="noopener">Build Plugins</a>, <a href="https://learn.chatgpt.com/docs/app-server" target="_blank" rel="noopener">App Server</a> &amp; <a href="https://developers.openai.com/plugins/build/chatgpt-ui" target="_blank" rel="noopener">ChatGPT UI</a></li>
+        <li>Model Context Protocol, <a href="https://modelcontextprotocol.io/extensions/apps/overview" target="_blank" rel="noopener">MCP Apps Overview</a></li>
+        <li>Pi (Earendil Works), <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md" target="_blank" rel="noopener">Extensions</a>, <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md" target="_blank" rel="noopener">Packages</a> &amp; <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md" target="_blank" rel="noopener">Skills</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../agent-web-access-surfaces/">← 上一篇：Agent 访问网站的各种方式：接口、控制器与运行环境</a>
+      <a href="../vertical-agent-clean-baseline/">下一篇：垂直 Agent 的工程边界：剥回干净基线，把智能留给上游 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>
