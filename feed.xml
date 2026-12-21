@@ -15,4 +15,11 @@
     <updated>2026-12-21T00:00:00Z</updated>
     <summary>一套几十人试用的内部 AI 平台要扩到 500 人，到底哪里会先崩、单机烧了怎么办、现在做简单以后会不会推倒重写？按实际并发和运维人手把三笔账算清楚。</summary>
   </entry>
+  <entry>
+    <title>垂直 Agent 的工程边界：剥回干净基线，把智能留给上游</title>
+    <link href="https://dxxbb.github.io/articles/vertical-agent-clean-baseline/"/>
+    <id>https://dxxbb.github.io/articles/vertical-agent-clean-baseline/</id>
+    <updated>2026-12-18T00:00:00Z</updated>
+    <summary>在医药研发与科学计算场景跑完一千多份同题配对评测后的结论：给模型叠专家人设和全局规则反而让探索缩水近半，没有外部真值校验的自查与裁决也补不出智能。</summary>
+  </entry>
 </feed>

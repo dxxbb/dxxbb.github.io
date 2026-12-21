@@ -311,6 +311,10 @@ header.article-header h1 {
   text-wrap: balance;
 }
 
+.title-break {
+  display: inline;
+}
+
 .article-lead {
   font-size: 16px;
   line-height: 1.8;
@@ -551,6 +555,9 @@ footer a:hover {
   }
   header.article-header h1 {
     font-size: 25px;
+  }
+  .title-break {
+    display: none;
   }
   article.prose h2 {
     font-size: 19.5px;

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>垂直 Agent 的工程边界：剥回干净基线，把智能留给上游 · dxy</title>
+  <meta name="description" content="在医药研发与科学计算场景跑完一千多份同题配对评测后的结论：给模型叠专家人设和全局规则反而让探索缩水近半，没有外部真值校验的自查与裁决也补不出智能。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/vertical-agent-clean-baseline/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="垂直 Agent 的工程边界：剥回干净基线，把智能留给上游">
+  <meta property="og:description" content="在医药研发与科学计算场景跑完一千多份同题配对评测后的结论：给模型叠专家人设和全局规则反而让探索缩水近半，没有外部真值校验的自查与裁决也补不出智能。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/vertical-agent-clean-baseline/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/vertical-agent-clean-baseline/assets/01-persona-paradox.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="垂直 Agent 的工程边界：剥回干净基线，把智能留给上游">
+  <meta name="twitter:description" content="在医药研发与科学计算场景跑完一千多份同题配对评测后的结论：给模型叠专家人设和全局规则反而让探索缩水近半，没有外部真值校验的自查与裁决也补不出智能。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/vertical-agent-clean-baseline/assets/01-persona-paradox.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-12-18 · 约 9 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>Agent 工程 · 实证评测</span>
+      </div>
+      <h1>垂直 Agent 的工程边界：<br class="title-break">剥回干净基线，把智能留给上游</h1>
+      <p class="article-lead">随着基座模型在强化学习里把查证方法内化，往常驻提示词里塞专家人设和十几条行为规则，反而会让模型更早收手，探索工作量缩水近半、低推理档掉分 12–15 分；而在没有外部真值校验的开放研发任务里，交卷前自查、全局核验规则和双答独立裁决同样几乎没有净收益。垂直 Agent 真正值得长期投入的，是数据通路与代码级权限、沙箱里的确定性计算工具、围绕文件接力的环境感知，以及干净准确的评测基础设施。</p>
+    </header>
+
+    <article class="prose">
+      <p>随着基座模型越来越强，做 Agent 工程的边界到底在哪里？</p>
+
+      <p>在通用场景里，大家已经慢慢接受“少教模型怎么干活”。可一进到医药、金融或工业这类专业门槛高的垂直领域，直觉上总觉得默认 prompt（系统提示词）太素，忍不住往里加资深专家人设、十几条取数与防错规则，再套一层交卷前自查或多路投票，觉得这样才够专业、够稳妥。</p>
+
+      <p>我们在医药研发与科学计算场景里跑了一千多份同题配对评测，把这两类常见做法拆开测了个遍。一类是往常驻 prompt 里加专家人设和全局规则，另一类是在外围加自查、核验和独立裁决。</p>
+
+      <p>一千多份对照跑下来，结论很一致。随着模型在 RL（强化学习）里大量训练，拆解问题、写代码试错、交叉核对这些查证方法已经内化在模型自身的能力里了。站在外围靠写 prompt 和编排去“对 Agent 提要求”、试图补出额外智能，几乎拿不到正收益，很多时候反而是负收益。</p>
+
+      <p>看一组最直观的对照数据。在一组 8 道药物研发分析题（每组跑 64 份同题配对）里，不加业务人设、只留极简 Coding Agent（编程智能体）默认提示的底座，做题时像个闷头查案的工程师：写 Python 脚本拉数据，发现字段口径对不上就换路子重算，再去翻原始表核对边界，单份中位消耗跑到了 305 万 token。</p>
+
+      <p>换到同一个底座，往固定系统输入里额外叠上 7,320 字符的常驻专业配置（资深医药专家人设、十几条路由和取数规则，以及默认挂载的子代理工具定义，含英文和 JSON 结构），它的工作方式明显变了。它规规矩矩按报告体例搭好框架，但只查了浅层材料就更早收手，写出一份措辞体面、深度却不够的定性总结，单份中位 token 降到了 124 万，工作量缩水将近六成。</p>
+
+      <p>在 Scale Labs 与 Phylo 联合发布的公开基准 <a href="https://static.scale.com/uploads/6691558a94899f2f65a87a75/DrugDiscoveryBench.pdf" target="_blank" rel="noopener">DrugDiscoveryBench</a> 上累计跑完 50 多个批次的同题配对对比后，规律完全一致。叠上常驻专家人设和全局规则后，高推理档（<code>max</code>）的探索 token 少了 41%、用时少了 29%（靠更深思考托底，最终得分点估计低 3.4 分，落在随机波动区间内）；到了推理预算更紧的日常低推理档（<code>low</code>），提前收手造成的掉分直接拉大到 12 到 15 分（50 批历史合并低 15.4 分，后续干净补跑从 51/114 恢复到 65/114，拉回约 12.3 分）。</p>
+
+      <hr>
+
+      <h2 id="section-1">一、为什么加了专业 prompt 反而掉分</h2>
+
+      <p>为了查清这多出来的 7,320 字符里到底是谁压低了查证深度，我们跑了 570 份同批消融梯子实验，把人设、规则和默认工具逐组拆开测。</p>
+
+      <p>原因出乎意料地直接。赋予模型资深专家角色后，它倾向于早早收手写一份体面的定性总结；保留极简的 Coding Agent 默认提示，它才像工程师一样写脚本拉数据、看报错重算、翻原始表核对。</p>
+
+      <p>新一代模型在 RL 训练里跑过大量代码库和命令行任务，上游默认开头那句 Coding Agent 身份声明，以及结尾的工作目录路径，本来就是触发它动手写脚本反复查证的上下文。我们在自建人设时，用 18 句“资深医药专家助手”和格式规则替换了开头，又在插件拼接时把结尾的工作目录句误覆盖掉了。单把这两处上游原句恢复回来，模型投入的干活 token 就立刻回到原来的 1.73 倍（区间 1.41 到 2.13），两种底子下方向完全一致。推理预算越紧（低推理档），早收手造成的掉分越重；高推理档即便能靠深度思考追回一部分分数，查证步数和探索量依然缩水四成。</p>
+
+      <p>人设之外的 17 句常驻规则也一样。把路由偏好、证据纪律、收手条件和安全提醒拆开单测，没有任何一组能省 token，得分变化全在随机波动以内，其中路由规则反而让模型多绕了 32% 的无效 token。默认挂在普通会话里的 4 个通用子代理工具白占了 2,592 字符，60 场基准长任务跑下来只被调用过 1 次。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-persona-paradox.png" width="1200" height="675" loading="eager" alt="叠上常驻专家包装后，模型的探索工作量反而缩水近半">
+
+        <figcaption>图 1 · 叠上常驻专家包装后，模型的探索工作量反而缩水近半</figcaption>
+
+      </figure>
+
+      <p>看清这一点之后，系统 prompt 就得像管代码一样做减法，剥回“干净基线”。常驻上下文不再对 Agent 提行为要求，只留三类东西：</p>
+
+      <ol>
+        <li>上游已启用机制的默认 prompt 原样保留，不打断模型在 RL 里内化好的查证循环；</li>
+        <li>只留删掉就会导致具体产品功能不可用的客观入口（比如专业应用目录和内部知识库工具，并把应用目录单次返回从 15 个字段精简到 3 个必要字段，字符数从 32,691 压到 9,448）；</li>
+        <li>任何行为规则想进常驻层，必须先在同批同题配对对比里跑出正向净收益，没测出收益的一律不放。</li>
+      </ol>
+
+      <p>安全边界也不靠 prompt 里写“请遵守安全规范”来兜底。真正的访问控制全部放在宿主沙箱和数据服务代码里硬拦；防提示注入靠自动化探针（在测试附件里埋入无害指令，检查模型会不会照着执行）做常态回归验证。</p>
+
+      <p>至于具体的领域作业方法，全部从全局常驻层拆出去，改成按需加载。某类研发任务该查哪些权威库、按什么主键去重、输出什么表头，收进对应的 <code>SKILL.md</code>，做到哪类任务再读哪份说明，无关会话不背额外上下文负担。</p>
+
+      <p>验收时用两把尺子分开量。公开基准不含企业私有数据，用来确认接入垂直工具链后没有损耗底座原有的查证能力；内部真实业务回归集用来确认私有数据和专业流程的实际增益。剥回干净基线后，在 57 道公开开发题（每题 3 遍）全量配对测试里，干净基线与裸通用底座同为 66.1 分（配对差 0.0）；内部立项回归集均分从 64.4 升到 66.4，且原有稳过项零退步。</p>
+
+      <hr>
+
+      <h2 id="section-2">二、没有外部真值校验的任务，自查和投票也补不出智能</h2>
+
+      <p>把常驻 prompt 剥干净之后，另一类很自然的想法是在外围编排上下功夫：借鉴写代码和解数学题时的 Test-Time Scaling（测试时计算扩展），交卷前让模型自查一遍、针对错题补几条全局核验规则，或者同一题独立跑两份答案再开新会话当裁判二选一，能不能把同一个基座的准确率再往上推一截？</p>
+
+      <p>我们在干净基线上按投入从轻到重测了三组，结果全都停在原地。</p>
+
+      <p>最轻的是交卷前同会话自查。会话末尾补发一段 406 字的通用核对提示，让它查漏、查前后矛盾并核对落盘文件。218 份配对样本跑下来，只有 9 份触发了实质改写，错改对是 0 份，对改错也是 0 份。在 36 份本来有救的失分样本里，有 18 份模型明明看出了分歧，依然维持了原判；而在满分作答里，也有超过一半（63/121）在正文里讨论过另一种备选口径，如果硬把核对提示改激进，反而会把对的改错。</p>
+
+      <p>接着试针对具体失分点补规则。此前模型在一道题里漏看了数据表的状态列，我们便加了两句全局取数核验要求，规定汇总前必须先查清字段结构、剔除状态存疑的记录，在 16 道非存疑题上跑了 96 份同批配对。模型行为确实明显变勤快了：步数中位数从 52 涨到 67，查字段结构的动作多了 49%，完成作答的中位 token 涨到 1.41 倍，也救活了那道漏看字段的题。但在另一道题面本来就允许纳入早期探索记录的任务里，模型照着这条全局严筛规则把合法条目当成脏数据滤掉了，原本做对的题直接丢分。整批算总账，净分没涨反而略低（点估计 −4.2 分，区间 −14.6 到 +8.3，落在波动区间内）。</p>
+
+      <p>再往上加到双倍算力的独立裁决：同一题独立跑两份作答，不一致时开全新会话当裁判挑一份，一共做了 243 份存档回放对照。一正一误的 102 对样本里，裁判最终只拿对 60.8%（62/102），比掷硬币强得有限。两份都错的 36 对里，有 15 对交了完全相同的错答案，裁判 1 对也没救回（36 对整体仅救回 1 对）。更麻烦的是，额外加一轮裁决本身会引入新的运行故障面（比如裁决会话去重查慢速海外数据库导致超时，以及复判波动），两份本来都对的 75 对里因此按题加权丢掉 5.4%（原始计数 5/75，其中 3 份超时、1 份平台异常，另 1 份交出逐字节相同原稿却因复判波动未满分），算总账净提升只有 +1.3 分（区间 −3.5 到 +6.1）。即便把超时全部剔除、只看正常跑完的样本，裁判在一正一误上也只到 66%，净收益上限约 +4.1 分，而真实部署要付出 2.2 倍的 token 成本。另一组简单的三份投票均分 50.9%，同样略低于单份均值 51.8%，根源正是错答常常错在同一个地方，而不是独立随机出错。</p>
+
+      <p>为什么写代码、做数学题时多采样很有效，到了开放研发调研里就失灵？</p>
+
+      <p>核心差别在于有没有外部工具验真伪。写代码跑一次编译器或单元测试，是从模型外部输入了客观真值；检验代码能不能跑通，比写出这段代码容易得多。</p>
+
+      <p>开放性的医药调研、商业尽调或策略分析没有编译器。两份有分歧的长报告各自都能自圆其说，哪怕是拿满分的报告，正文里也常在讨论不同临床文献的口径差异。没有新数据或确定性程序介入时，让同一水平的模型空手去挑错，鉴别的难度并不比重新做一遍低。尺度收紧了不敢改原结论，放宽了容易把对的改坏，拉长链路还会多出超时和波动成本。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-verifier-asymmetry.png" width="1200" height="675" loading="lazy" alt="没有外部真值校验时，增加自查与多路裁决很难把分数推上去">
+
+        <figcaption>图 2 · 没有外部真值校验时，增加自查与多路裁决很难把分数推上去</figcaption>
+
+      </figure>
+
+      <p>反过来，我们挑出 4 道原归因为“模型知识或推理不足”、基线 3 遍全错的题目做小样本定向验证：保持干净基线一字不改，直接换强一档的上游基座模型跑一遍，不加任何外围编排，4 道题全部一次拿到满分（4/4）；而在 4 道题面或参考口径本身有歧义的对照题里，强模型同样复现了基线的口径分歧，只对了 1 道。</p>
+
+      <p>没有外部客观真值托底时，模型单次深度探索够不到的上限，靠外围提要求或同水平投票补不出来。</p>
+
+      <hr>
+
+      <h2 id="section-3">三、真正值得投工程的地方：数据、工具、环境与评测基础设施</h2>
+
+      <p>既然对 Agent 提要求几乎拿不到正收益，垂直 Agent 的工程投入应该放在哪？真正值得做、而且会随着模型升级持续增值的，是模型参数里长不出来的四样东西：高效的数据获取、沙箱里的确定性计算工具、清晰的环境感知，以及干净准确的评测基础设施。</p>
+
+      <h3>高效的数据获取与代码级权限</h3>
+
+      <p>模型再怎么 RL，也从权重里推不出药企内部的实验记录、立项资料或付费商业专利库。把内部受控知识库和外部权威数据库的检索通路打通，把工具返回收拾得干净省 token，并在数据服务层用代码硬性管住权限边界，这是垂直场景最直接的增益来源。</p>
+
+      <h3>沙箱里的确定性计算工具</h3>
+
+      <p>医药研发里凡是能用算法算准的事，比如分子对接、成药性质预测、从专利 PDF 提取化合物结构、校验交付表格式，都不该让语言模型凭文本概率去猜。我们把二十多个专业计算与审阅能力封装成基于 Linux <code>Landlock</code>（内核级文件系统沙箱）隔离的独立应用包：计算确定、输入输出隔离，模型只负责决定什么时候调用、怎么综合解读结果。</p>
+
+      <h3>围绕文件接力的环境感知</h3>
+
+      <p>不对 Agent 提行为要求，关键在于换成提供准确的“环境感知”，同时保证长耗时科学计算在容器和网络层跑得通畅。我们的工作台定了一条简单规则：专业应用不另开新的对话窗口，所有中间结果都落成任务工作目录里的结构化文件。</p>
+
+      <p>比如在一轮专利分子筛选里，提取工具抽出分子结构写成目录里的表格文件，接着性质预测程序在沙箱里读表算出指标并生成新文件，嵌入式界面直接渲染分子结构供科学家核对勾选，科学家勾选了什么再作为明确状态回传给当前会话的 Agent 继续往下推。整条链路像 Unix 管道一样围绕文件接力，Agent 随时能看见工作目录里的产物和用户的界面选择，几千行分子大表也不用塞进上下文窗口。跨任务需要沉淀的阶段结论直接写进带版本和权限的业务数据库，不搞无主的跨会话自由文本记忆。</p>
+
+      <h3>干净准确的评测基础设施</h3>
+
+      <p>Agent 开发和模型训练一样，靠实验迭代，实验的吞吐和准确度就是核心杠杆。复杂长链路任务的随机波动很大：在我们的基准开发集（57 题）里，有 28 道题同配置跑多遍结果都会变，单次消耗的 token 能差出 20 倍。如果评测本身有噪声，很容易把运气波动当成优化成果。所以我们在评测发起脚本里锁死了实验卡登记、同批同题配对和最小样本量核算：超过 8 份的实验必须先写明对应问题、判定线和统计分辨力才允许发起，保证每次迭代看到的涨跌都是干净的真信号。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/03-world-not-brain.png" width="1200" height="675" loading="lazy" alt="少对 Agent 提多余要求，把工程做在数据、工具、环境与评测上">
+
+        <figcaption>图 3 · 少对 Agent 提多余要求，把工程做在数据、工具、环境与评测上</figcaption>
+
+      </figure>
+
+      <p>模型能力还在快速往前走。靠堆 prompt 规矩和外围投票搭出来的技巧，往往过半年就会变成限制新模型发挥的包袱；而高效的数据通路、确定性的计算工具、清晰顺畅的环境感知，以及支撑快速实验的评测基础设施，模型每升一代，它们能发挥出的业务价值就跟着放大一截。少对 Agent 提要求，把工程做在这些实处，垂直 Agent 的边界才站得住。</p>
+
+      <hr>
+
+      <h3>延伸阅读</h3>
+
+      <ul>
+        <li>Rich Sutton, <a href="http://www.incompleteideas.net/IncIdeas/BitterLesson.html" target="_blank" rel="noopener">The Bitter Lesson</a></li>
+        <li>Anthropic Engineering, <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" target="_blank" rel="noopener">Effective context engineering for AI agents</a> &amp; <a href="https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Demystifying evals for AI agents</a></li>
+        <li>Scale Labs &amp; Phylo, <a href="https://static.scale.com/uploads/6691558a94899f2f65a87a75/DrugDiscoveryBench.pdf" target="_blank" rel="noopener">DrugDiscoveryBench Paper</a></li>
+        <li>Kapoor et al., <a href="https://arxiv.org/abs/2407.01502" target="_blank" rel="noopener">AI Agents That Matter</a></li>
+        <li>Ding et al., <a href="https://arxiv.org/abs/2610.22466" target="_blank" rel="noopener">Harness-Delta Attribution</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../../">← 返回目录</a>
+      <a href="../enterprise-ai-platform-architecture/">下一篇：没有大厂中台兜底时，一套企业 AI 平台该怎么做架构 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>
