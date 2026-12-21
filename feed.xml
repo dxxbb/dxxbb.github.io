@@ -50,4 +50,11 @@
     <updated>2026-08-01T00:00:00Z</updated>
     <summary>拿同一个业务调研任务横向跑完 Codex SDK、Claude Agent SDK、OpenAI Agents SDK 和 Pi，按 runtime 接管深度拆清代码差异与选型边界，并附 2026 年 12 月 DeepSeek Harness（DSH）作为完整工作台底座的实操判断。</summary>
   </entry>
+  <entry>
+    <title>Agent 工具该做 CLI 还是 MCP：链路边界与选型取舍</title>
+    <link href="https://dxxbb.github.io/articles/cli-vs-mcp/"/>
+    <id>https://dxxbb.github.io/articles/cli-vs-mcp/</id>
+    <updated>2026-08-01T00:00:00Z</updated>
+    <summary>CLI 和 Local MCP 物理差别不大，真正切开分发形态的是 Remote MCP。从一个 5,000 条记录的飞书任务出发，看清上下文效率的真实分水岭，给出直接的工程选型结论。</summary>
+  </entry>
 </feed>

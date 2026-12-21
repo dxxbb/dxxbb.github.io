@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent 工具该做 CLI 还是 MCP：链路边界与选型取舍 · dxy</title>
+  <meta name="description" content="CLI 和 Local MCP 物理差别不大，真正切开分发形态的是 Remote MCP。从一个 5,000 条记录的飞书任务出发，看清上下文效率的真实分水岭，给出直接的工程选型结论。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/cli-vs-mcp/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Agent 工具该做 CLI 还是 MCP：链路边界与选型取舍">
+  <meta property="og:description" content="CLI 和 Local MCP 物理差别不大，真正切开分发形态的是 Remote MCP。从一个 5,000 条记录的飞书任务出发，看清上下文效率的真实分水岭，给出直接的工程选型结论。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/cli-vs-mcp/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/cli-vs-mcp/assets/01-three-execution-paths.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="Agent 工具该做 CLI 还是 MCP：链路边界与选型取舍">
+  <meta name="twitter:description" content="CLI 和 Local MCP 物理差别不大，真正切开分发形态的是 Remote MCP。从一个 5,000 条记录的飞书任务出发，看清上下文效率的真实分水岭，给出直接的工程选型结论。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/cli-vs-mcp/assets/01-three-execution-paths.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-08-01 · 约 3 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>Agent 工程 · 工具接口</span>
+      </div>
+      <h1>Agent 工具该做 CLI 还是 MCP：<br class="title-break">链路边界与选型取舍</h1>
+      <p class="article-lead">先放结论：给 Agent 封业务工具，底座做稳带权限的 API，默认优先做 CLI + Skill；需要靠 URL 和 OAuth 免安装接入 ChatGPT、Claude 等外部宿主时再补 Remote MCP；Local MCP 多数时候没必要单做。</p>
+    </header>
+
+    <article class="prose">
+      <p>把物理链路画出来，CLI 和 Local MCP 根本没差多远。</p>
+
+      <p>两个都跑在本机，最后调的都是同一个远端业务 API。差别只在于一个经 Shell 拉起，一个经 MCP Client 走 stdio 通信。真正把部署和分发形态切开的，是托管在服务方、靠 URL 和 OAuth 接入的 Remote MCP。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-three-execution-paths.png" width="1200" height="675" loading="eager" alt="CLI、Local MCP 与 Remote MCP 的三条物理执行链路">
+
+        <figcaption>图 1 · CLI、Local MCP 与 Remote MCP 的三条物理执行链路</figcaption>
+
+      </figure>
+
+      <h2 id="section-1">看一个具体任务的数据往哪儿流</h2>
+
+      <p>假设要从 5,000 条飞书入职记录里，挑出“下周入职且合同未签”的人，按对应 HRBP 分组发提醒。</p>
+
+      <p>走 CLI，Agent 跑的是这么两步：</p>
+
+      <pre><code class="language-bash">hr-cli onboarding list --join-next-week --contract unsigned --json \
+  &gt; pending.json
+
+jq &#x27;group_by(.hrbp) | map({hrbp: .[0].hrbp, count: length})&#x27; \
+  pending.json</code></pre>
+
+      <p>业务 API 在服务端先过滤完，命中的 17 条写进本地文件，<code>jq</code> 或几行 Python 跑完分组。模型从头到尾只看过最后那 4 组汇总结果，原始数据压根没进上下文。</p>
+
+      <p>换成常见的 MCP 直接调用：宿主先往系统提示词里塞几十上百个工具的 JSON Schema；模型调 <code>list_records</code>，一大坨 JSON 原样回到对话上下文里；模型读完自己分组，再一轮轮调 <code>send_message</code>。步骤一多，上下文全被中间数据填满了。</p>
+
+      <p><strong>CLI 真正好用的地方就这一条：让确定性程序处理中间过程，让模型只检查条件和最终结果。</strong> 只要环境里有 Shell，本地文件、管道和脚本都是白送的。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-dataflow-and-context-boundary.png" width="1200" height="675" loading="lazy" alt="同一个飞书入职提醒任务下的数据流与上下文边界">
+
+        <figcaption>图 2 · 同一个飞书入职提醒任务下的数据流与上下文边界</figcaption>
+
+      </figure>
+
+      <h2 id="section-2">决定省不省 token 的，是宿主怎么处理工具和大输出</h2>
+
+      <p>把“CLI 更省上下文”当成绝对结论也不准确。</p>
+
+      <p><a href="https://labs.scale.com/blog/mcp-vs-cli" target="_blank" rel="noopener">Scale Labs 在 2026 年 7 月做过一组同后端对照实验</a>：对 Opus 4.8、GPT-5.5 这类前沿模型，CLI 和 MCP 的最终准确率几乎拉不开差距；而总 token 账单直接被宿主处理大输出的方式反转了。Claude Code 会自动把大段 MCP 返回落盘再让模型按需读，结果 Opus 4.8 上 MCP 总 token 更低；OpenAI Agents SDK 把大输出内联进对话反复重发，GPT-5.5 上 CLI 更省。</p>
+
+      <p>MCP 生态自己也在往同一方向补课。<a href="https://www.anthropic.com/research/advanced-tool-use" target="_blank" rel="noopener">Anthropic 的 Tool Search 和 Programmatic Tool Calling</a>、<a href="https://blog.cloudflare.com/code-mode-mcp/" target="_blank" rel="noopener">Cloudflare 的 Code Mode</a>（把整套 API 压成 <code>search()</code> 和 <code>execute()</code> 两个工具，约 1,000 token 就能罩住），都在把“按需发现工具”和“在沙箱里用代码消化中间数据”搬回 MCP。</p>
+
+      <p>效率分水岭从来不在协议名字上，在于大块中间数据有没有离开上下文。CLI 只是把这件事做成了默认行为。</p>
+
+      <h2 id="section-3">直接给选型结论</h2>
+
+      <p><strong>底座必须是带清晰权限的业务 API。</strong> CLI 和 MCP 都只是外面的薄壳，行级权限、数据校验和事务留在服务端，绝不要写进外包装里。</p>
+
+      <p><strong>面向研发和带 Shell 的 Agent，默认做 CLI + Skill。</strong> 飞书官方的 <a href="https://github.com/larksuite/cli" target="_blank" rel="noopener"><code>lark-cli</code></a>、GitHub 的 <a href="https://github.com/cli/cli" target="_blank" rel="noopener"><code>gh</code></a> 和 OpenClaw 走的都是这条路：人能用、Agent 也能用，开发成本最低。写 CLI 时注意避开纯人类美化那套（彩色表格、交互式分页、二次确认弹窗），全命令给稳定的 <code>--json</code>、非交互执行和清晰退出码；如果跑在企业容器沙箱里，别把员工长期凭据明文丢进终端，靠短期票据或宿主机代理隔开。</p>
+
+      <p><strong>产品要免安装接入 ChatGPT、Claude 网页端或 Cursor，再补 Remote MCP。</strong> 非技术用户不可能去终端里装命令行、配环境变量，能点一个 URL 走 OAuth 授权就用上，这是 Remote MCP 不可替代的场景。GitHub 就是同时维护 <code>gh</code> 和<a href="https://github.com/github/github-mcp-server" target="_blank" rel="noopener">官方托管的 Remote MCP</a>，各接各的入口。</p>
+
+      <p><strong>至于 Local MCP，多数时候没必要单做。</strong> 它和 CLI 同样跑在本机、同样要折腾本地安装和进程维护，既没拿到 Remote MCP 零安装分发的红利，又丢了 Shell 管道和脚本组合的顺手。除非你的目标宿主压根没有 Shell、又只认本地 stdio MCP，否则跳过它最省心。</p>
+
+      <hr>
+
+      <h3>延伸阅读</h3>
+
+      <ul>
+        <li>Scale Labs, <a href="https://labs.scale.com/blog/mcp-vs-cli" target="_blank" rel="noopener">MCP vs. CLI: Does an AI Agent&#x27;s Tool Interface Still Matter?</a></li>
+        <li>Anthropic, <a href="https://www.anthropic.com/research/advanced-tool-use" target="_blank" rel="noopener">Introducing Advanced Tool Use</a></li>
+        <li>Cloudflare Blog, <a href="https://blog.cloudflare.com/code-mode-mcp/" target="_blank" rel="noopener">Code Mode: Give Agents an Entire API in 1,000 Tokens</a></li>
+        <li>Model Context Protocol, <a href="https://modelcontextprotocol.io/docs/learn/architecture" target="_blank" rel="noopener">Architecture Overview</a></li>
+        <li>GitHub, <a href="https://github.com/cli/cli" target="_blank" rel="noopener">GitHub CLI (<code>cli/cli</code>)</a> &amp; <a href="https://github.com/github/github-mcp-server" target="_blank" rel="noopener">Official GitHub MCP Server (<code>github/github-mcp-server</code>)</a></li>
+        <li>Feishu / Lark, <a href="https://github.com/larksuite/cli" target="_blank" rel="noopener">Official Lark CLI (<code>larksuite/cli</code>)</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../../">← 返回目录</a>
+      <a href="../agent-sdk-selection/">下一篇：Agent 实现怎么选型：从 Codex SDK 到 Pi 的控制光谱 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>
