@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent 访问网站的各种方式：接口、控制器与运行环境 · dxy</title>
+  <meta name="description" content="从一次翻 Codex Trace 的经历说起：把 API、HTTP、Playwright、Browser Agent、WebMCP 和 Computer Use 拆成接口、控制器和运行环境三个维度，结合 2026 年底生态数据整理选型顺序与三个真实落地问题。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/agent-web-access-surfaces/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Agent 访问网站的各种方式：接口、控制器与运行环境">
+  <meta property="og:description" content="从一次翻 Codex Trace 的经历说起：把 API、HTTP、Playwright、Browser Agent、WebMCP 和 Computer Use 拆成接口、控制器和运行环境三个维度，结合 2026 年底生态数据整理选型顺序与三个真实落地问题。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/agent-web-access-surfaces/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/agent-web-access-surfaces/assets/01-three-independent-axes.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="Agent 访问网站的各种方式：接口、控制器与运行环境">
+  <meta name="twitter:description" content="从一次翻 Codex Trace 的经历说起：把 API、HTTP、Playwright、Browser Agent、WebMCP 和 Computer Use 拆成接口、控制器和运行环境三个维度，结合 2026 年底生态数据整理选型顺序与三个真实落地问题。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/agent-web-access-surfaces/assets/01-three-independent-axes.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-08-21 · 约 6 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>Browser Agent · 工程选型</span>
+      </div>
+      <h1>Agent 访问网站的各种方式：<br class="title-break">接口、控制器与运行环境</h1>
+      <p class="article-lead">以前我把 Agent 访问网站的方式从 API 到 Computer Use 排成一条直线，直到在 Codex 调研任务里翻了几次 Trace 才发现，那条单轴把三件事挤在了一起：用什么接口读写网页、下一步由谁决定、跑在谁的登录态里。把三个维度拆开后，Playwright 与 Browser Agent 的关系、Codex 和 Claude Code 的多路路由、以及日常落地最容易踩的登录态隔离、提示注入和独立回查问题，都能一眼看清。</p>
+    </header>
+
+    <article class="prose">
+      <p>最早在 5 月，我给自己画过一张简图，把 Agent 访问网站的方式从左到右排成一条线：公开 API、前端内部接口、HTML 文档、浏览器运行时、浏览器动作，最右边是桌面 Computer Use。越靠左越快越便宜，越靠右越通用也越慢。</p>
+
+      <p>过了三个月，日常拿 Codex 做调研时，屏幕经常弹出一个小浮窗，网页自己加载、滚动、翻页。看画面很像 Computer Use 在点鼠标，我当时心里咯噔一下：这要是步步截屏识图，效率和 token 消耗肯定扛不住。</p>
+
+      <p>后来专门翻了几次 Trace 才踏实下来。大部分时候它根本没走像素点击，读的是页面的 DOM 快照，效率完全够用。</p>
+
+      <p>但也正是在翻 Trace 的时候，我发现 5 月那张从左到右的单轴图画漏了一层。为什么我看到浏览器窗口弹出来，会下意识把它当成 Computer Use？因为那条直线把三件不相干的事挤到了一起：Playwright 既可以写成死脚本，也可以挂在 MCP 后面给模型自由调用；同一个 Codex，这次走搜索接口，下次读 DOM 快照，碰到画布才截屏。</p>
+
+      <p>把这团东西拆成三个独立维度，整张图就对齐了：<strong>通过什么接口读写网页、下一步动作由谁决定、跑在什么环境和登录态里</strong>。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-three-independent-axes.png" width="1200" height="675" loading="eager" alt="Agent 访问网站的三个维度：接口、控制器与运行环境">
+
+        <figcaption>图 1 · Agent 访问网站的三个维度：接口、控制器与运行环境</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h2 id="section-1">一、网页暴露出的四层接口，成本差在哪</h2>
+
+      <p>浏览器打开一个网站，背后同时挂着服务端数据、DOM 树、网络请求、登录 Cookie 和屏幕像素。各种工具拿到手的，其实是同一个网页在不同层级留出的口子。</p>
+
+      <p>按结构化程度从高到低，可以分成四类：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>交互接口</th>
+              <th>Agent 看到什么</th>
+              <th>Agent 怎么操作</th>
+              <th>特点与限制</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>业务接口</strong></td>
+              <td>对象、字段、Schema、错误码</td>
+              <td>API、CLI、MCP 或前端 WebMCP</td>
+              <td>信息密度最高、动作精确、链路最短；依赖网站开放能力与权限</td>
+            </tr>
+            <tr>
+              <td><strong>HTTP 文档</strong></td>
+              <td>HTML、JSON、RSS、PDF 正文</td>
+              <td>请求 URL、解析文档或查搜索索引</td>
+              <td>吞吐高、开销低；难处理 JS 动态渲染、登录后页面和交互</td>
+            </tr>
+            <tr>
+              <td><strong>浏览器结构</strong></td>
+              <td>DOM、无障碍树（AX）、Network、Console</td>
+              <td>Locator、点击、输入、执行脚本</td>
+              <td>能等元素稳定、便于排查；页面改版时有维护成本</td>
+            </tr>
+            <tr>
+              <td><strong>屏幕像素</strong></td>
+              <td>渲染后的截图或视频帧</td>
+              <td>坐标点击、键盘输入、滚动</td>
+              <td>覆盖面最广、接入快；输入体积大、易受弹窗和缩放影响</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>同样是点一个按钮，走浏览器结构和走屏幕像素，底层干的活差着数量级。</p>
+
+      <p>用 Playwright 这类结构接口，点击前引擎会自动查一遍元素有没有渲染出来、位置有没有在抖、前面有没有遮挡（也就是 <a href="https://playwright.dev/docs/actionability" target="_blank" rel="noopener">Playwright actionability</a>），确认稳了直接触发具体 DOM 节点。换成纯像素，每点一下都得走完整套循环：先截屏做视觉编码，从画面里找按钮、估坐标再点下去，等页面重绘完，还得再截一次图看自己到底点中没。不仅 token 和耗时成倍往上翻，中间只要弹个广告框、页面滚偏几像素或者换了屏幕缩放，坐标就容易跑飞。</p>
+
+      <p>像素操作真正的价值在于零适配。碰到 Canvas、WebGL、远程桌面、压根没留接口的老旧桌面软件，或者只跑一两次的临时杂活，专门去写选择器花的人力比多烧点 token 贵得多，直接让视觉上更划算。实战里两边经常搭着用：文字和定位走 DOM，需要看版式、图表或验视觉结果时补一张截图。</p>
+
+      <hr>
+
+      <h2 id="section-2">二、把“控制器”单独拎出来，工具生态就清楚了</h2>
+
+      <p>第一条轴只管“怎么看、怎么点”，第二条轴管的是“下一步谁来定”。同一套 <a href="https://www.w3.org/TR/webdriver2/" target="_blank" rel="noopener">W3C WebDriver</a>、<a href="https://chromedevtools.github.io/devtools-protocol/" target="_blank" rel="noopener">Chrome DevTools Protocol（CDP）</a> 或 <a href="https://github.com/microsoft/playwright" target="_blank" rel="noopener">Playwright</a>，往上面接不同的控制器，跑出来的完全是三种东西：</p>
+
+      <ul>
+        <li>流程边界固定时，直接用代码和状态机控制。分支、重试和多站点适配全写死，跑起来最快，回放也最稳。</li>
+        <li>主流程固定、但目标网页隔三差五改版时，程序搭骨架，只在选择器失效或要抽取非结构化信息时喊模型兜底，像 <a href="https://github.com/browserbase/stagehand" target="_blank" rel="noopener">Stagehand</a> 就是这种混合路子。</li>
+        <li>跨站点、事前写不出完整路径的开放任务，把方向盘彻底交给模型。每轮读完页面快照自己决定点哪儿、什么时候算完，常见的是 <a href="https://github.com/browser-use/browser-use" target="_blank" rel="noopener">Browser Use</a>，或者通过 MCP 把浏览器直接暴露给大模型。</li>
+      </ul>
+
+      <p>拆到这一步就能看明白，Browser Agent 只是把模型控制器、浏览器引擎和结果校验拼在了一起，底下干脏活的十有八九还是 Playwright 或 CDP。</p>
+
+      <p>看 2026 年 12 月 14 日至 20 日这一周的公开包下载快照，两层都在同步涨：npm 上 <code>playwright</code> 周下载约 <strong>2.01 亿次</strong>（PyPI 另计 3,733 万次），<code>puppeteer</code> 约 <strong>1,595 万次</strong>；往上走一层，给 Agent 用的封装里，<code>@playwright/mcp</code> 约 <strong>1,377 万次/周</strong>，Google Chrome DevTools 团队自己出的 <a href="https://github.com/ChromeDevTools/chrome-devtools-mcp" target="_blank" rel="noopener"><code>chrome-devtools-mcp</code></a>（走 CDP 直接把元素 UID 快照、Console、Network 和性能面板喂给 Agent）已经到了 <strong>371 万次/周</strong>，<code>agent-browser</code> 约 <strong>294 万次/周</strong>，<code>@browserbasehq/stagehand</code> 约 <strong>239 万次/周</strong>；PyPI 上 <code>browser-use</code> 当周约 <strong>173 万次</strong>，<code>firecrawl-py</code> 约 <strong>146 万次</strong>。下载数里混着大量 CI 构建和镜像拉取，没法直接当成独立用户数，但生态重心落哪儿一目了然。</p>
+
+      <p>年底还冒出一个值得留意的动向：<a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener">WebMCP</a>。它由 W3C Web Machine Learning 社区组推进，Chrome（149+ 实验特性）和 Edge 已经在试水。思路很直接：与其让外面的 Agent 费劲解析 DOM 或截屏，不如网站前端自己通过 <code>document.modelContext.registerTool()</code> 注册带 JSON Schema 的函数，或者在 HTML 表单上写 <code>toolname</code>、<code>tooldescription</code>，主动把页面能力声明给浏览器里的 Agent。现在它还处在草案和早期试验，离真普及差得远，但如果未来网站愿意自己挪到表格最左边，外面这一大堆适配代码会轻很多。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-ecosystem-five-stacks.png" width="1200" height="675" loading="lazy" alt="五类常见工具栈与 2026-12 公开包下载快照">
+
+        <figcaption>图 2 · 五类常见工具栈与 2026-12 公开包下载快照</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h2 id="section-3">三、Codex 和 Claude Code 怎么路由，自己选型怎么排</h2>
+
+      <p>回到开头看到的 Codex 和 Claude Code，两家都没把上网押在某一种工具上，而是按场景挂了一整套路由：查公开资料先走原生搜索和 Shell / HTTP / CLI；接业务服务走 MCP 或 Connector；需要交互网页时，默认进隔离的内置浏览器读 DOM，确实要复用个人账号才切 Chrome 扩展；只有跨应用或原生软件，才动用桌面 Computer Use。</p>
+
+      <p><a href="https://code.claude.com/docs/en/desktop" target="_blank" rel="noopener">Claude Code Desktop 文档</a>直接写明了降级顺序：有 Connector 先用 Connector，命令行走 Bash，网页交互优先浏览器，全走不通再用 Computer Use。<a href="https://developers.openai.com/api/docs/guides/tools-computer-use" target="_blank" rel="noopener">OpenAI Computer Use 文档</a>也明确建议把视觉操作和程序化工具混着用。想知道某次调研到底走的是 DOM 还是截屏，别猜界面动画，翻一眼工具调用 Trace 就清楚了。</p>
+
+      <p>自己做项目选型，顺着同样的逻辑往下排就行：能停在左边用结构化接口解决的，就别往右边加模型自主权和视觉开销。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>任务类型</th>
+              <th>默认起点</th>
+              <th>升级条件</th>
+              <th>验收方式</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>业务对象读写</strong></td>
+              <td>官方 API / CLI / MCP</td>
+              <td>接口未覆盖时再进网页</td>
+              <td>核对对象 ID、字段、权限与错误码</td>
+            </tr>
+            <tr>
+              <td><strong>公开资料调研</strong></td>
+              <td>搜索发现 + HTTP 读原文</td>
+              <td>遇 JS 渲染或登录壁垒进浏览器</td>
+              <td>回到原始页面核对，不轻信搜索摘要</td>
+            </tr>
+            <tr>
+              <td><strong>批量静态采集</strong></td>
+              <td>HTTP 抓取与解析器</td>
+              <td>遇到动态页面切无头浏览器池</td>
+              <td>检查正文抽取完整性与抓取时间</td>
+            </tr>
+            <tr>
+              <td><strong>固定后台流程</strong></td>
+              <td>脚本式 Playwright</td>
+              <td>页面局部常改版时加模型辅助</td>
+              <td>检查前置后置条件与运行日志</td>
+            </tr>
+            <tr>
+              <td><strong>多站点开放任务</strong></td>
+              <td>浏览器底座 + Browser Agent</td>
+              <td>遇 Canvas 或跨应用切视觉控制</td>
+              <td>查看逐步轨迹与最终业务结果</td>
+            </tr>
+            <tr>
+              <td><strong>原生软件与桌面</strong></td>
+              <td>Computer Use / 系统 AX / RPA</td>
+              <td>高风险场景放入隔离虚拟机</td>
+              <td>截图之外用业务状态回查</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>接现成外部工具时有个很容易踩的小坑：<a href="https://modelcontextprotocol.io/docs/learn/architecture" target="_blank" rel="noopener">MCP</a>、Connector 和 CLI 只是外层的调用协议，本身不决定底层怎么拿数据。装一个第三方 MCP Server 前，最好顺手看一眼它的实现：背后调的是官方 API、普通 HTTP，还是偷偷拉起了一个无头浏览器。真正决定速度和稳定性的，是藏在协议后面那一层。</p>
+
+      <hr>
+
+      <h2 id="section-4">四、真用到日常和生产里，麻烦大多出在三个地方</h2>
+
+      <p>跑通本地演示很快，真正让 Agent 每天帮自己干活，卡住人的往往倒不一定是“按钮点不点得中”，而是下面三件挺具体的事。</p>
+
+      <h3>1. 登录态边界比代码本身更敏感</h3>
+
+      <p>同一段浏览器控制代码，跑在无登录临时窗口、独立浏览器 Profile，还是连进你正在用的日常 Chrome，出事的半径完全是两回事。接日常 Chrome 确实省事，不用反复扫码登录，但代价是 Agent 一睁眼就能碰到你开着的企业后台、个人邮箱和其他标签页。除非任务明确需要个人登录态并且划好了站点授权，默认还是给它一个干净隔离的 Profile 更省心。另外，<a href="https://code.claude.com/docs/en/permissions" target="_blank" rel="noopener">Claude Code 权限文档</a>里提过一个很现实的细节：就算禁掉了 WebFetch，只要 Bash 还开着，命令行里照样能用 <code>curl</code> 访问外网，网络权限得按通道逐个收口。</p>
+
+      <h3>2. 网页内容天然是不可信输入</h3>
+
+      <p>网页正文、评论区、第三方 PDF 附件里，都可能夹着专门给模型看的提示注入，诱导 Agent 改执行计划甚至外传本地文件。指望靠提示词叮嘱模型“别听网页的”并不可靠，靠谱的办法还是工程隔离：收窄域名和动作白名单，把带公司敏感上下文的会话和公网浏览分开；只要碰到付款、对外发消息、公开发布或删数据，执行前停下来让人确认。</p>
+
+      <h3>3. 点下提交按钮，不代表后台办成了</h3>
+
+      <p>浏览器点完提交、页面弹出“操作成功”，甚至接口回了 <code>HTTP 200</code>，有时依然不能证明业务真落了库或者消息发了出去。遇到重要动作，最好换一条独立路径回查一眼，比如网页提交后调业务接口看对象状态，文件传完后重新拉下来核对内容。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/03-selection-and-guardrails.png" width="1200" height="675" loading="lazy" alt="常见任务的选型顺序与三个实际运行问题">
+
+        <figcaption>图 3 · 常见任务的选型顺序与三个实际运行问题</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h3>延伸阅读</h3>
+
+      <ul>
+        <li>W3C, <a href="https://www.w3.org/TR/webdriver2/" target="_blank" rel="noopener">WebDriver Specification</a> &amp; <a href="https://chromedevtools.github.io/devtools-protocol/" target="_blank" rel="noopener">Chrome DevTools Protocol</a></li>
+        <li>Microsoft Playwright, <a href="https://github.com/microsoft/playwright" target="_blank" rel="noopener">GitHub Repository</a> &amp; <a href="https://playwright.dev/docs/actionability" target="_blank" rel="noopener">Actionability Docs</a></li>
+        <li>Chrome DevTools Team, <a href="https://github.com/ChromeDevTools/chrome-devtools-mcp" target="_blank" rel="noopener">chrome-devtools-mcp</a></li>
+        <li>W3C Web Machine Learning Community Group, <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener">WebMCP Draft Specification</a></li>
+        <li>Browser Agent SDKs: <a href="https://github.com/browserbase/stagehand" target="_blank" rel="noopener">Stagehand</a> &amp; <a href="https://github.com/browser-use/browser-use" target="_blank" rel="noopener">Browser Use</a></li>
+        <li>Anthropic Claude Code Docs, <a href="https://code.claude.com/docs/en/desktop" target="_blank" rel="noopener">Desktop Routing</a> &amp; <a href="https://code.claude.com/docs/en/permissions" target="_blank" rel="noopener">Permissions</a></li>
+        <li>OpenAI API Docs, <a href="https://developers.openai.com/api/docs/guides/tools-computer-use" target="_blank" rel="noopener">Computer Use Tool</a></li>
+        <li>Anthropic / MCP, <a href="https://modelcontextprotocol.io/docs/learn/architecture" target="_blank" rel="noopener">Model Context Protocol Architecture</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../ontology-with-and-without/">← 上一篇：有 Ontology 和没有 Ontology，真正的区别是什么？</a>
+      <a href="../vertical-agent-clean-baseline/">下一篇：垂直 Agent 的工程边界：剥回干净基线，把智能留给上游 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>

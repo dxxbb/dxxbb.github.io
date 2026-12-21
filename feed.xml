@@ -23,6 +23,13 @@
     <summary>在医药研发与科学计算场景跑完一千多份同题配对评测后的结论：给模型叠专家人设和全局规则反而让探索缩水近半，没有外部真值校验的自查与裁决也补不出智能。</summary>
   </entry>
   <entry>
+    <title>Agent 访问网站的各种方式：接口、控制器与运行环境</title>
+    <link href="https://dxxbb.github.io/articles/agent-web-access-surfaces/"/>
+    <id>https://dxxbb.github.io/articles/agent-web-access-surfaces/</id>
+    <updated>2026-08-21T00:00:00Z</updated>
+    <summary>从一次翻 Codex Trace 的经历说起：把 API、HTTP、Playwright、Browser Agent、WebMCP 和 Computer Use 拆成接口、控制器和运行环境三个维度，结合 2026 年底生态数据整理选型顺序与三个真实落地问题。</summary>
+  </entry>
+  <entry>
     <title>有 Ontology 和没有 Ontology，真正的区别是什么？</title>
     <link href="https://dxxbb.github.io/articles/ontology-with-and-without/"/>
     <id>https://dxxbb.github.io/articles/ontology-with-and-without/</id>
