@@ -36,4 +36,11 @@
     <updated>2026-08-02T00:00:00Z</updated>
     <summary>剥开玄乎的术语包装：企业 Ontology 不需要换图数据库，在代码库里就是声明式业务定义、消费者白名单和编译器三件套，用来解决 Agent 接入后普通 Service + OpenAPI 拦不住的三处裂缝。</summary>
   </entry>
+  <entry>
+    <title>Agent 实现怎么选型：从 Codex SDK 到 Pi 的控制光谱</title>
+    <link href="https://dxxbb.github.io/articles/agent-sdk-selection/"/>
+    <id>https://dxxbb.github.io/articles/agent-sdk-selection/</id>
+    <updated>2026-08-01T00:00:00Z</updated>
+    <summary>拿同一个业务调研任务横向跑完 Codex SDK、Claude Agent SDK、OpenAI Agents SDK 和 Pi，按 runtime 接管深度拆清代码差异与选型边界，并附 2026 年 12 月 DeepSeek Harness（DSH）作为完整工作台底座的实操判断。</summary>
+  </entry>
 </feed>
