@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>有 Ontology 和没有 Ontology，真正的区别是什么？ · dxy</title>
+  <meta name="description" content="剥开玄乎的术语包装：企业 Ontology 不需要换图数据库，在代码库里就是声明式业务定义、消费者白名单和编译器三件套，用来解决 Agent 接入后普通 Service + OpenAPI 拦不住的三处裂缝。">
+  <meta name="author" content="dxy (@dongxinyu)">
+  <link rel="canonical" href="https://dxxbb.github.io/articles/ontology-with-and-without/">
+  <link rel="icon" type="image/jpeg" href="../../assets/avatar-x.jpg">
+  <link rel="alternate" type="application/atom+xml" title="dxy · Writing" href="../../feed.xml">
+  <link rel="stylesheet" href="../../assets/site.css">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="有 Ontology 和没有 Ontology，真正的区别是什么？">
+  <meta property="og:description" content="剥开玄乎的术语包装：企业 Ontology 不需要换图数据库，在代码库里就是声明式业务定义、消费者白名单和编译器三件套，用来解决 Agent 接入后普通 Service + OpenAPI 拦不住的三处裂缝。">
+  <meta property="og:url" content="https://dxxbb.github.io/articles/ontology-with-and-without/">
+  <meta property="og:image" content="https://dxxbb.github.io/articles/ontology-with-and-without/assets/01-scattered-vs-contract.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@dongxinyu">
+  <meta name="twitter:creator" content="@dongxinyu">
+  <meta name="twitter:title" content="有 Ontology 和没有 Ontology，真正的区别是什么？">
+  <meta name="twitter:description" content="剥开玄乎的术语包装：企业 Ontology 不需要换图数据库，在代码库里就是声明式业务定义、消费者白名单和编译器三件套，用来解决 Agent 接入后普通 Service + OpenAPI 拦不住的三处裂缝。">
+  <meta name="twitter:image" content="https://dxxbb.github.io/articles/ontology-with-and-without/assets/01-scattered-vs-contract.png">
+</head>
+<body>
+  <main class="article-container">
+    <nav class="topbar" aria-label="返回首页">
+      <a class="topbar-brand" href="../../">
+        <img src="../../assets/avatar-x.jpg" width="26" height="26" alt="dxy">
+        <span>dxy · Writing</span>
+      </a>
+      <span class="topbar-meta">2026-08-02 · 约 9 分钟</span>
+    </nav>
+
+    <header class="article-header">
+      <div class="article-eyebrow">
+        <span>业务建模 · Agent 架构</span>
+      </div>
+      <h1>有 Ontology 和没有 Ontology，真正的区别是什么？</h1>
+      <p class="article-lead">如果只有人类用页面，写干净的 Domain Service 加 OpenAPI 就够了。真正让传统接口掉链子的是接入 Agent 之后：口径藏在代码里只能靠人肉翻译进 Prompt、自由提问逼出工具爆炸或万能 SQL、以及读写副作用和行级权限缺少硬裁剪。落到真实代码库里，Operational Ontology 不用换图数据库也不用写 OWL，物理上就是源定义 JSON、消费者白名单和编译器三件套，让业务代码和 Agent 封闭工具共用同一份可验证的规则。</p>
+    </header>
+
+    <article class="prose">
+      <p>一听“企业 Ontology（本体）”，很多一线工程师第一反应就是犯嘀咕：这词听着太虚了，要么像学术界折腾了二十年没落地的语义网，要么像商业公司给数据建模换了个更贵的洋名。</p>
+
+      <p>这个怀疑很有道理。Ontology 之所以让人觉得玄，是因为三拨人一直拿着同一个词讲三件完全不同的事：学术界讲的是用 RDF / OWL 搭形式逻辑推理机；商业宣传讲的是“装一个企业唯一大脑，AI 就不幻觉”；而落到真实软件工程里的 Operational Ontology（运营本体），剥掉所有包装，既不需要换图数据库，也不用写 OWL，它在代码库里就是一个很朴素的东西。</p>
+
+      <p>先看一个真实场景。我们在一个运行中的人力系统 Agent 里做测试时，提了三个连着的问题：</p>
+
+      <blockquote><p>现在有多少员工？有多少附件？有多少员工没有附件？</p></blockquote>
+
+      <p>系统直接给出了第一问的准确在职人数（一千出头），跟后台页面一模一样；但对后两问明确拒绝了，回复说附件对象以及员工和附件的关联还没有发布给 Agent，没法可靠回答。</p>
+
+      <p>有趣的地方在于，我们并没有在系统提示词里叮嘱它“不许瞎猜附件”。它之所以算得准第一问、又老老实实拒绝后两问，全靠底层那层被叫做 Ontology 的工程结构。下面把它彻底拆开，讲清楚它在代码里长什么样、跟普通的 Domain Service + OpenAPI 到底差在哪，以及什么时候根本用不着它。</p>
+
+      <hr>
+
+      <h2 id="section-1">一、先回答最尖锐的问题：这不就是 Domain Service + OpenAPI 吗？</h2>
+
+      <p>先说大实话：如果一个系统只有人类员工通过 Web 页面点按钮使用，把业务规则收进干净的 Domain Service（领域服务），再配一份 OpenAPI 接口文档，确实就够了，根本没必要引入 Ontology。</p>
+
+      <p>普通 Service 加 OpenAPI 真正开始掉链子，是在系统接入 Agent 之后。人看代码和页面，机器看的是工具定义和参数契约，两者之间立刻会冒出三处硬裂缝。</p>
+
+      <p>第一处裂缝是<strong>口径写死在代码里，模型看不见，只能靠人肉翻译进 Prompt</strong>。假设公司规定“当前在职员工”包含 5 种状态（在职、试用、待转正、已转正、离职处理中，排除已离职）。哪怕后端已经把它收口成了一个 <code>getCurrentEmployees()</code> 函数，Agent 看到的也只是一个黑盒接口名。团队往往只好在工具描述或提示词里用自然语言再解释一遍，同时报表 SQL、合同提醒任务、企微身份同步里可能又各自拷贝了一份状态筛选。业务一改状态规则，代码改了、提示词和报表漏了，页面显示 1,020，报表算出 1,018，Agent 回答 1,021。每一段代码单独看都没 bug，系统整体却没了统一答案。</p>
+
+      <p>第二处裂缝是<strong>手写接口扛不住自由提问，很快两头堵</strong>。人在页面上点的按钮是固定的，开发写 10 个固定接口就行；但同事用自然语言问 Agent 时，今天问“全公司多少人”，明天问“按部门统计在职人数”，后天问“查某人续签过几次合同”。沿用普通接口思路，团队通常会滑向两个极端：要么每多一种问法就补一个专用工具（<code>employee_count</code>、<code>dept_employee_count</code>、<code>employee_without_attachment_count</code>……），很快堆出几十个窄工具，模型越选越乱；要么干脆放开一个万能 SQL 工具，让模型自己猜表名、关联条件和权限过滤，等于把语义错误和越权风险全交给了语言模型。</p>
+
+      <p>第三处裂缝是<strong>普通接口不区分副作用边界，也不按消费者自动裁剪可见面</strong>。OpenAPI 描述的是参数类型，不会强制把“零副作用的草稿预览”“本地落库写入”和“对外发消息”拆成不同风险等级，也不会自动根据消费者身份（HR 管理员、部门主管还是客服 Agent）裁剪出最小字段子集。结果很多团队只能把权限和动作边界写成提示词叮嘱模型“别越权”“别直接发消息”，这在工程上根本站不住。</p>
+
+      <hr>
+
+      <h2 id="section-2">二、剥开包装：它在真实代码库里就是三件具体的东西</h2>
+
+      <p>不用换数据库，不用上 Neo4j，也跟哲学毫无关系。在我们真实落地的人力系统里，这套 Operational Ontology 打开目录看，物理上就由三件非常具体的东西组成。</p>
+
+      <h3>1. 几份声明式 JSON 业务定义（源头真相，不存主数据）</h3>
+
+      <p>数据依然躺在原来的数据库里，业务规则依然归领域服务。这几份按领域拆开的 JSON 文件（比如 <code>workforce.json</code>、<code>contract-reminder.json</code>）只干一件事：把跨多端共享的业务概念白纸黑字写成机器可读的规格。</p>
+
+      <p>以员工和合同提醒为例，源定义里直接写明：<code>Employee</code> 的 <code>status</code> 有哪 6 个枚举值，并注明“不要把记录总数直接解释为当前在职人数”；同时单独声明一个具名、带版本的对象集合 <code>CurrentEmployee</code> 涵盖其中 5 个状态。字段上标清敏感级别（比如姓名标 <code>personal</code>）和修改权归属；动作上明确区分副作用等级：<code>PreviewReminder</code> 是 <code>sideEffect: &quot;none&quot;</code>，<code>CreateReminder</code> 是 <code>local-write</code>，<code>SendReminder</code> 是 <code>external-message</code>。</p>
+
+      <h3>2. 一份几十行的消费者白名单（决定谁能看见什么）</h3>
+
+      <p>全系统有十几个业务对象（员工、部门、项目组、合同、年假、入职附件、消息投递记录等），但绝不会原样丢给 Agent。我们给 Agent 单独写一份大约 60 行的消费者裁剪配置，只勾选允许它碰的最小子集：</p>
+
+      <pre><code class="language-json">{
+  &quot;allowedRoles&quot;: [&quot;admin&quot;, &quot;hr&quot;],
+  &quot;query&quot;: {
+    &quot;operations&quot;: [&quot;get&quot;, &quot;list&quot;, &quot;count&quot;, &quot;group&quot;],
+    &quot;maxPageSize&quot;: 100,
+    &quot;maxFilters&quot;: 8,
+    &quot;maxLinkDepth&quot;: 1,
+    &quot;objects&quot;: [&quot;Employee&quot;, &quot;Department&quot;, &quot;Contract&quot;],
+    &quot;objectSets&quot;: [&quot;CurrentEmployee&quot;],
+    &quot;derivedViews&quot;: [&quot;ContractReminderCandidate&quot;]
+  },
+  &quot;previewActions&quot;: [&quot;PreviewContractReminderDraft&quot;]
+}</code></pre>
+
+      <p>看一眼这份白名单，边界就一目了然：读取只放开了 3 个对象、1 个集合和 1 类只读视图，单次最多返 100 条、关系最多跳 1 层；动作只给了零副作用的 <code>Preview</code>，<code>Create</code> 和 <code>Send</code> 压根不在清单里；入职附件 <code>Attachment</code> 还没接通，也不在清单里。</p>
+
+      <h3>3. 一个编译器，外加受限运行时（把声明变成硬约束）</h3>
+
+      <p>如果只有上面两份 JSON，那它充其量只是一份静态文档。真正让它活起来的，是编译器和受限运行时同时把它变成两端的可执行代码：</p>
+
+      <p>一方面，<strong>编译器自动给 Agent 生成封闭的工具契约</strong>。我们不需要手写几十个查询工具，也不需要手工维护长篇 Prompt 说明。编译器直接把源定义和白名单编译成一个统一的查询工具 <code>hr_ontology_query</code> 加上几个强类型 <code>Preview</code> 工具，并附上源文件的 <code>sha256</code> 摘要防漂移。在这份编译出的 JSON Schema 里，<code>target</code> 参数是写死的枚举值，只包含白名单里的那几个名字；每个字段的中文口径、枚举含义和可走的关系路径，都直接从源定义自动拼进工具描述。</p>
+
+      <p>另一方面，<strong>既有业务代码和 Agent 查询运行时共用同一份口径与权限内核</strong>。前端员工目录、合同到期提醒、身份同步任务和 Agent 查询，底层全部执行同一份 <code>CurrentEmployee</code> 定义。模型每多一个问法（全公司多少人、按部门分组、查合同续签），都用同一个 <code>hr_ontology_query</code> 在已发布的集合和关系上组合查询，比如统计在职人数就是一句干净的调用：</p>
+
+      <pre><code class="language-json">{
+  &quot;target&quot;: &quot;CurrentEmployee&quot;,
+  &quot;operation&quot;: &quot;count&quot;
+}</code></pre>
+
+      <p>更重要的是，编译器和契约测试替人卡死了上线门槛：<code>published = typed + wired + executable</code>。只要白名单里声明了某个对象或关系，就必须有明确类型、绑定了真实数据源、运行时已接通且通过契约测试，否则构建直接报错，绝不静默回退。我们在实际改造中，就是靠这道硬检查在上线前抓出了好几个平时藏得很深的隐患：模型里画了一条关联关系但底层没接执行代码、关联外键绑错、空过滤条件时意外走成全表放行（fail-open），以及合同策略和前端里还残留着复制粘贴的老状态判断。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/01-scattered-vs-contract.png" width="1200" height="675" loading="eager" alt="Operational Ontology 在真实代码库里的三件套物理结构">
+
+        <figcaption>图 1 · Operational Ontology 在真实代码库里的三件套物理结构</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h2 id="section-3">三、回到开头那三个问题：整条链路是怎么跑通的</h2>
+
+      <p>有了上面这套具体结构，再回头看开头那句“现在有多少员工？有多少附件？有多少员工没有附件？”，背后的执行过程就完全透明了，没有任何黑魔法。</p>
+
+      <p>第一问“现在有多少员工”，Agent 扫一眼编译好的工具 Schema，看到 <code>CurrentEmployee</code> 明确写着“当前仍处于雇佣关系中的员工集合”，直接发出 <code>count</code> 查询。请求进入受限查询运行时，调用和人类页面完全相同的 Domain Service，并且把当前提问人的身份和组织范围一路透传到服务端行级过滤里（绝不用超级权限查全表，再指望提示词让模型替你保密）。所以部门主管和 HR 管理员看到的各自是自己权限范围内的准确数字，且和后台页面分毫不差。</p>
+
+      <p>后两问“有多少附件、多少员工没有附件”，在编译好的 <code>target</code> 枚举和关系表里压根找不到 <code>Attachment</code>。Agent 从工具契约本身就知道这件事超出已发布边界，直接老实拒答，既不需要靠提示词反复叮嘱，也不会瞎编字段去碰运气。</p>
+
+      <p>顺带把两个常被混为一谈的概念也划清：</p>
+
+      <p>第一是<strong>人和 Agent 的接口关系：同核不同壳</strong>。人类操作页面需要适合表单校验、交互分页和友好报错的产品接口（Product API）；Agent 需要封闭 Schema、稳定分页、数据溯源字段和更紧的写权限。两者的接口外壳不必强行合并，只要底层共用同一个领域服务、跑同一套 <code>CurrentEmployee</code> 规则和服务端行级权限过滤，架构反而更干净。</p>
+
+      <p>第二是<strong>知识库为什么替代不了 Ontology</strong>。知识库管的是非结构化文档和流程说明，适合回答“花名册怎么导入”“合同审批怎么走”，返回的是可溯源的文字段落；Ontology 绑的是实时数据和受控业务动作，适合回答“现在在职多少人”“哪些合同到期可以生成预览草稿”。把人数统计扔给知识库，翻出来的往往是旧文档里的过期数字；把操作手册硬塞进 Ontology，又会污染原本干净的业务契约。两者并存，各管各的。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/02-same-core-different-shell.png" width="1200" height="675" loading="lazy" alt="一条真实提问的执行链路与知识库边界">
+
+        <figcaption>图 2 · 一条真实提问的执行链路与知识库边界</figcaption>
+
+      </figure>
+
+      <hr>
+
+      <h2 id="section-4">四、剥掉业界噪音：Shirky 说对了什么，Palantir 又夸大了什么</h2>
+
+      <p>把代码结构看透之后，再回头看业界关于 Ontology 的两场著名争论，结论其实非常直白。</p>
+
+      <p>2005 年 Clay Shirky 写过一篇广为流传的文章 <a href="https://web.archive.org/web/20190123000016/http://www.shirky.com/writings/ontology_overrated.html" target="_blank" rel="noopener">Ontology Is Overrated</a>。他批的是早期互联网试图用雅虎目录那样的中央分类树去框住整个开放世界：在规模巨大、实体变化极快、没有统一权威的开放环境里，事前定死一套全局分类必然失败，标签和事后搜索有效得多。这个批评放到今天依然成立：凡是脱离具体消费场景、想先替全公司画一张包罗万象静态全景图的项目，基本都会沦为没人维护的文档摆设。</p>
+
+      <p>但 Shirky 在同一篇文章里也明确写出了适用前提：领域有限、规则正式、实体稳定、边界清楚，且有明确的业务权威。一家企业内部的 HR、合同、财务或研发流转系统，恰恰落在这些条件里。员工状态由公司制度定死，合同到期有明确规则，审批权限也有正式归属。这套模型并不打算给世界定唯一真理，它只负责让有限的几个内部消费者对同一批业务规则达成可执行共识。</p>
+
+      <p>至于 Palantir，商业宣传里“范式革命”“企业唯一大脑”这类说法需要大幅打折。但在工程思路上，<a href="https://www.palantir.com/docs/foundry/ontology/overview/" target="_blank" rel="noopener">Palantir Ontology</a> 有一个判断确实切中了要害：传统软件反复写胶水代码去拼数据库、SaaS 接口和通知系统，业务语义被锁死在各个应用的私有代码里；把它抽成一层同时包含“业务对象/口径”和“受控动作”的中间契约，人和 Agent 才能用同一套语言干活。真正困难的在于把混乱的真实业务持续建模、接通并跑通端到端验收，发明一个新词本身毫无壁垒。同时必须清醒：这层契约能消掉口径漂移、卡住越权和防止编造未发布能力，却消除不了模型幻觉：Agent 依然可能选错工具，源数据依然可能脏，所有外部写入依然离不开轨迹评测、硬权限和人工审批。</p>
+
+      <hr>
+
+      <h2 id="section-5">五、一句实在话：什么时候根本别做，什么时候才值得做</h2>
+
+      <p>回到最务实的工程决策。绝大多数项目在早期根本不需要引入这层机制：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>判断维度</th>
+              <th>先别做 Ontology（写干净服务就够）</th>
+              <th>值得引入薄层 Operational Ontology</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>消费者数量</strong></td>
+              <td>只有一个 Web 页面或单一后端消费方</td>
+              <td>页面、报表、定时任务、多个应用和 Agent 同读同写同一批概念</td>
+            </tr>
+            <tr>
+              <td><strong>业务复杂度</strong></td>
+              <td>标准增删改查，状态和口径很少漂移</td>
+              <td>同一口径已开始在多处互相打架，改一次规则要满仓翻副本</td>
+            </tr>
+            <tr>
+              <td><strong>Agent 需求</strong></td>
+              <td>没接 Agent，或只有两三个固定查询</td>
+              <td>自由提问导致工具爆炸，或面临“堆窄工具 vs 放万能 SQL”两难</td>
+            </tr>
+            <tr>
+              <td><strong>读写与权限</strong></td>
+              <td>纯展示或简单低风险操作</td>
+              <td>需要把读、预览、审批、真实写入硬拆开，并做服务端行级权限透传</td>
+            </tr>
+            <tr>
+              <td><strong>组织条件</strong></td>
+              <td>缺少真实业务负责人，只想先画企业全景图</td>
+              <td>有一条可对账的真实业务切片和明确业务负责人</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>如果落在左边，老老实实把 Domain Service、数据库约束和 API Schema 写干净，比多加一层抽象便宜得多。</p>
+
+      <p>如果已经撞上了右边的痛点，动手时也只需记住四条克制的做法，不用买重平台：第一，<strong>只写跨端共享语义，不复制主数据</strong>（符合 Thomas Gruber 1993 年提出的最小本体承诺）；第二，<strong>按业务域拆成小文件，各自有明确维护者</strong>，不造全公司一张大表（这也是 Zhamak Dehghani 在 Data Mesh 里强调的分域自治）；第三，<strong>必须经过编译和运行时硬校验</strong>，声明与实现脱节就让构建直接失败，绝不让它退化成纸面数据字典；第四，<strong>先跑通一条真实可对账的垂直切片</strong>，等同类规则在两三条工作流里重复出现后再抽公共定义（Palantir 的<a href="https://www.palantir.com/docs/foundry/ontology/ontology-best-practices/" target="_blank" rel="noopener">最佳实践</a>也把“重复三次再抽象”当成底线）。</p>
+
+      <figure class="studio-figure">
+
+        <img src="assets/03-when-and-how-to-build.png" width="1200" height="675" loading="lazy" alt="什么时候先别做与值得引入时的工程落点">
+
+        <figcaption>图 3 · 什么时候先别做与值得引入时的工程落点</figcaption>
+
+      </figure>
+
+      <p>把所有玄乎的包装剥干净，有无 Ontology 的差别其实很具体：没有它时，每个页面、报表、脚本和 Agent 提示词都在各译各的业务规则；有了这层薄而可编译的契约，源定义写一次，页面和代码跑这套口径，Agent 拿到自动裁剪编译出的封闭工具和权限边界，越过边界就老实停下来。它让 AI 和既有软件系统，终于对着同一份可验证的业务规矩干活。</p>
+
+      <hr>
+
+      <h3>延伸阅读</h3>
+
+      <ul>
+        <li>Thomas R. Gruber, <a href="https://tomgruber.org/writing/onto-design.pdf" target="_blank" rel="noopener">Toward Principles for the Design of Ontologies Used for Knowledge Sharing</a> (1993)</li>
+        <li>Clay Shirky, <a href="https://web.archive.org/web/20190123000016/http://www.shirky.com/writings/ontology_overrated.html" target="_blank" rel="noopener">Ontology Is Overrated: Categories, Links, and Tags</a> (2005) &amp; <a href="https://news.ycombinator.com/item?id=18972861" target="_blank" rel="noopener">Hacker News 讨论</a></li>
+        <li>Zhamak Dehghani, <a href="https://martinfowler.com/articles/data-monolith-to-mesh.html" target="_blank" rel="noopener">How to Move Beyond a Monolithic Data Lake to a Distributed Data Mesh</a> (2019)</li>
+        <li>Palantir Foundry Docs, <a href="https://www.palantir.com/docs/foundry/ontology/overview/" target="_blank" rel="noopener">Ontology Overview</a> &amp; <a href="https://www.palantir.com/docs/foundry/ontology/ontology-best-practices/" target="_blank" rel="noopener">Ontology Best Practices</a></li>
+      </ul>
+    </article>
+
+    <nav class="article-nav" aria-label="文章切换">
+      <a href="../../">← 返回目录</a>
+      <a href="../vertical-agent-clean-baseline/">下一篇：垂直 Agent 的工程边界：剥回干净基线，把智能留给上游 →</a>
+    </nav>
+
+    <footer class="article-footer">
+      <span>© 2026 dxy · All rights reserved</span>
+      <span><a href="../../">Index</a> · <a href="https://x.com/dongxinyu" target="_blank" rel="noopener">X @dongxinyu</a> · <a href="../../feed.xml">RSS</a></span>
+    </footer>
+  </main>
+</body>
+</html>
